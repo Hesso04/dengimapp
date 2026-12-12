@@ -17,6 +17,7 @@ class OnlineStatusIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (userId.isEmpty) return _buildOfflineIndicator();
     return StreamBuilder<DocumentSnapshot>(
       stream: FirebaseFirestore.instance
           .collection('users')
@@ -29,15 +30,15 @@ class OnlineStatusIndicator extends StatelessWidget {
 
         final data = snapshot.data?.data() as Map<String, dynamic>?;
         final isOnline = data?['isOnline'] ?? false;
-        final lastSeen = data?['lastSeen'] as Timestamp?;
+        final lastActive = (data?['lastActive'] ?? data?['lastSeen']) as Timestamp?;
         final isGhostMode = data?['isGhostMode'] ?? false;
 
-        // Ghost Mode 활성화 시 오프라인으로 표시
+        // Ghost Mode aktifse çevrimdışı göster
         if (isGhostMode) return _buildOfflineIndicator();
 
-        // Son 5 dakika içinde görüldüyse online say
-        if (!isOnline && lastSeen != null) {
-          final difference = DateTime.now().difference(lastSeen.toDate());
+        // Son 5 dakika içinde görüldüyse çevrimiçi say
+        if (!isOnline && lastActive != null) {
+          final difference = DateTime.now().difference(lastActive.toDate());
           if (difference.inMinutes < 5) {
             return _buildOnlineIndicator();
           }
@@ -132,6 +133,12 @@ class LastSeenText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (userId.isEmpty) {
+      return Text(
+        'Çevrimdışı',
+        style: style ?? const TextStyle(color: Colors.grey, fontSize: 12),
+      );
+    }
     return StreamBuilder<DocumentSnapshot>(
       stream: FirebaseFirestore.instance
           .collection('users')
@@ -140,14 +147,14 @@ class LastSeenText extends StatelessWidget {
       builder: (context, snapshot) {
         if (!snapshot.hasData) {
           return Text(
-            'Offline',
+            'Çevrimdışı',
             style: style ?? const TextStyle(color: Colors.grey, fontSize: 12),
           );
         }
 
         final data = snapshot.data?.data() as Map<String, dynamic>?;
         final isOnline = data?['isOnline'] ?? false;
-        final lastSeen = data?['lastSeen'] as Timestamp?;
+        final lastActive = (data?['lastActive'] ?? data?['lastSeen']) as Timestamp?;
         final isGhostMode = data?['isGhostMode'] ?? false;
 
         if (isGhostMode) {
@@ -165,8 +172,8 @@ class LastSeenText extends StatelessWidget {
           );
         }
 
-        if (lastSeen != null) {
-          final lastSeenText = _formatLastSeen(lastSeen.toDate());
+        if (lastActive != null) {
+          final lastSeenText = _formatLastSeen(lastActive.toDate());
           return Text(
             lastSeenText,
             style: style ?? const TextStyle(color: Colors.grey, fontSize: 12),
@@ -174,7 +181,7 @@ class LastSeenText extends StatelessWidget {
         }
 
         return Text(
-          'Offline',
+          'Çevrimdışı',
           style: style ?? const TextStyle(color: Colors.grey, fontSize: 12),
         );
       },

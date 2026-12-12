@@ -37,21 +37,18 @@ class SafetyService {
     }
   }
 
-  // Kullanıcıyı Engelle
+  // Kullanıcıyı Engelle (Merkezi BlockService üzerinden)
   Future<void> blockUser(String blockedUserId) async {
     final uid = _auth.currentUser?.uid;
     if (uid == null) return;
-
-    try {
-      // 1. Engellenenler listesine ekle
-      await _firestore.collection('users').doc(uid).update({
-        'blockedUsers': FieldValue.arrayUnion([blockedUserId]),
-      });
-
-      LogService.i("User $blockedUserId blocked by $uid");
-    } catch (e) {
-      LogService.e("Block error", e);
-      rethrow;
-    }
+    await _firestore.collection('blocks').doc('${uid}_$blockedUserId').set({
+      'blockerId': uid,
+      'blockedId': blockedUserId,
+      'blockedAt': FieldValue.serverTimestamp(),
+    });
+    await _firestore.collection('users').doc(uid).update({
+      'blockedUsers': FieldValue.arrayUnion([blockedUserId]),
+    });
+    LogService.i("User $blockedUserId blocked by $uid");
   }
 }

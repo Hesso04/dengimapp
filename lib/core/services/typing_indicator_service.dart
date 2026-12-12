@@ -11,7 +11,7 @@ class TypingIndicatorService {
   /// Yazma durumunu başlat
   Future<void> startTyping(String chatId) async {
     final userId = _auth.currentUser?.uid;
-    if (userId == null) return;
+    if (userId == null || chatId.isEmpty) return;
 
     try {
       await _firestore
@@ -31,7 +31,7 @@ class TypingIndicatorService {
   /// Yazma durumunu durdur
   Future<void> stopTyping(String chatId) async {
     final userId = _auth.currentUser?.uid;
-    if (userId == null) return;
+    if (userId == null || chatId.isEmpty) return;
 
     try {
       await _firestore
@@ -47,6 +47,9 @@ class TypingIndicatorService {
 
   /// Typing stream - Karşı tarafın yazıp yazmadığını dinle
   Stream<bool> getTypingStream(String chatId, String otherUserId) {
+    if (chatId.isEmpty || otherUserId.isEmpty) {
+      return Stream.value(false);
+    }
     return _firestore
         .collection('conversations')
         .doc(chatId)

@@ -18,7 +18,8 @@ class SystemConfigProvider extends ChangeNotifier {
   String _privacyPolicyUrl = 'https://dengim.app/privacy';
   String _termsOfServiceUrl = 'https://dengim.app/terms';
   String _supportEmail = 'support@dengim.app';
-  String _appVersion = '1.0.0';
+  String _playStoreUrl = 'https://play.google.com/store/apps/details?id=dengim.kim';
+  String _appVersion = '1.3.6';
   bool _isMaintenanceMode = false;
   String _maintenanceMessage = 'Şu anda bakım çalışması yapıyoruz.';
   
@@ -45,6 +46,7 @@ class SystemConfigProvider extends ChangeNotifier {
   String get privacyPolicyUrl => _privacyPolicyUrl;
   String get termsOfServiceUrl => _termsOfServiceUrl;
   String get supportEmail => _supportEmail;
+  String get playStoreUrl => _playStoreUrl;
   String get appVersion => _appVersion;
   int get locationWeight => _locationWeight;
   int get interestsWeight => _interestsWeight;
@@ -57,19 +59,31 @@ class SystemConfigProvider extends ChangeNotifier {
   }
 
   void _initListeners() {
-    // Listen to system/config
     _configSubscription = FirebaseFirestore.instance
         .collection('system')
         .doc('config')
         .snapshots()
-        .listen(_onConfigUpdate);
+        .listen(
+      _onConfigUpdate,
+      onError: (err) {
+        _error = err.toString();
+        _isLoading = false;
+        notifyListeners();
+      },
+    );
 
-    // Listen to system/resources
     _resourcesSubscription = FirebaseFirestore.instance
         .collection('system')
         .doc('resources')
         .snapshots()
-        .listen(_onResourcesUpdate);
+        .listen(
+      _onResourcesUpdate,
+      onError: (err) {
+        _error = err.toString();
+        _isLoading = false;
+        notifyListeners();
+      },
+    );
   }
 
   void _onConfigUpdate(DocumentSnapshot snapshot) {
@@ -107,6 +121,7 @@ class SystemConfigProvider extends ChangeNotifier {
     _privacyPolicyUrl = data['privacyPolicyUrl'] ?? _privacyPolicyUrl;
     _termsOfServiceUrl = data['termsOfServiceUrl'] ?? _termsOfServiceUrl;
     _supportEmail = data['supportEmail'] ?? _supportEmail;
+    _playStoreUrl = data['playStoreUrl'] ?? _playStoreUrl;
     _appVersion = data['appVersion'] ?? _appVersion;
     
     // Resources'daki bakım modu değerlerini tercih et (yeni sistem)

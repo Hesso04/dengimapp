@@ -4,10 +4,10 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
     signInWithEmailAndPassword,
-    createUserWithEmailAndPassword,
     sendPasswordResetEmail,
     GoogleAuthProvider,
-    signInWithPopup
+    signInWithPopup,
+    signOut,
 } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
@@ -15,34 +15,37 @@ import { useAdminStore } from '@/store/adminStore';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 
-// Admin kontrolü için yardımcı fonksiyon
-const checkAdminAccess = async (email: string): Promise<{ isAdmin: boolean; role: string; name: string }> => {
+const BOOTSTRAP_SUPER_ADMINS = ['omerbedirhano@gmail.com', 'crypthor@gmail.com'];
+
+const checkAdminAccess = async (
+    email: string
+): Promise<{ isAdmin: boolean; role: string; name: string; reason?: string }> => {
     try {
-        // Firestore'da admin koleksiyonunu kontrol et
         const adminDoc = await getDoc(doc(db, 'admins', email));
         if (adminDoc.exists()) {
             const data = adminDoc.data();
+            if (data.status === 'inactive') {
+                return { isAdmin: false, role: '', name: '', reason: 'Bu yönetici hesabı devre dışı bırakılmış.' };
+            }
             return { isAdmin: true, role: data.role || 'admin', name: data.name || email.split('@')[0] };
         }
 
-        // İlk kurulum için: Eğer hiç admin yoksa, belirli email'i otomatik admin yap
-        const masterEmails = ['omerbedirhano@gmail.com'];
-        if (masterEmails.includes(email)) {
-            // Master admin'i Firestore'a kaydet
+        if (BOOTSTRAP_SUPER_ADMINS.includes(email)) {
             await setDoc(doc(db, 'admins', email), {
                 email,
-                name: 'Ömer Bedirhan',
+                name: 'Süper Yönetici',
                 role: 'super_admin',
+                status: 'active',
                 createdAt: new Date(),
-                lastLogin: new Date()
+                lastLogin: new Date(),
             });
-            return { isAdmin: true, role: 'super_admin', name: 'Ömer Bedirhan' };
+            return { isAdmin: true, role: 'super_admin', name: 'Süper Yönetici' };
         }
 
-        return { isAdmin: false, role: '', name: '' };
+        return { isAdmin: false, role: '', name: '', reason: 'Bu hesap admin yetkisine sahip değil.' };
     } catch (error) {
         console.error('Admin check error:', error);
-        return { isAdmin: false, role: '', name: '' };
+        return { isAdmin: false, role: '', name: '', reason: 'Yetki kontrolü sırasında bir hata oluştu.' };
     }
 };
 
@@ -55,52 +58,62 @@ export default function LoginPage() {
     const router = useRouter();
     const { setCurrentAdmin } = useAdminStore();
 
+    const completeAdminSession = async (uid: string, userEmail: string, emailVerified: boolean, fallbackName?: string | null) => {
+        if (!emailVerified) {
+            await signOut(auth);
+            setError('Güvenlik gereği yönetici e-posta adresinizin doğrulanmış olması gerekir.');
+            return false;
+        }
+
+        const adminCheck = await checkAdminAccess(userEmail);
+        if (!adminCheck.isAdmin) {
+            await signOut(auth);
+            setError(adminCheck.reason || 'Bu hesap admin yetkisine sahip değil.');
+            return false;
+        }
+
+        await setDoc(doc(db, 'admins', userEmail), { lastLogin: new Date() }, { merge: true });
+
+        const validRoles = ['super_admin', 'admin', 'moderator', 'support'] as const;
+        type Role = (typeof validRoles)[number];
+        const role: Role = validRoles.includes(adminCheck.role as Role) ? (adminCheck.role as Role) : 'admin';
+
+        setCurrentAdmin({
+            id: uid,
+            name: adminCheck.name || fallbackName || 'Admin',
+            email: userEmail,
+            role,
+        });
+        router.replace('/admin');
+        return true;
+    };
+
     const handleLogin = async (e: React.FormEvent) => {
         e.preventDefault();
         setLoading(true);
         setError('');
 
         try {
-            const userCredential = await signInWithEmailAndPassword(auth, email, password);
-
-            // Admin yetkisi kontrolü
-            const adminCheck = await checkAdminAccess(userCredential.user.email || '');
-            if (!adminCheck.isAdmin) {
-                setError('Bu hesap admin yetkisine sahip değil.');
-                setLoading(false);
-                return;
-            }
-
-            // Son giriş zamanını güncelle
-            await setDoc(doc(db, 'admins', userCredential.user.email || ''), {
-                lastLogin: new Date()
-            }, { merge: true });
-
-            const validRoles = ["super_admin", "admin", "moderator", "support"] as const;
-            type Role = typeof validRoles[number];
-            const role: Role = validRoles.includes(adminCheck.role as Role)
-                ? adminCheck.role as Role
-                : "admin";
-
-            setCurrentAdmin({
-                id: userCredential.user.uid,
-                name: adminCheck.name,
-                email: userCredential.user.email || '',
-                role,
-            });
-            router.push('/admin');
+            const userCredential = await signInWithEmailAndPassword(auth, email.trim(), password);
+            await completeAdminSession(
+                userCredential.user.uid,
+                userCredential.user.email || '',
+                userCredential.user.emailVerified,
+                userCredential.user.displayName
+            );
         } catch (err: any) {
-            console.error("Login Error:", err.code);
-            if (err.code === 'auth/user-not-found') {
-                await tryCreateAccount();
-            }
-            else if (err.code === 'auth/wrong-password') {
-                setError('Şifre hatalı. Lütfen kontrol edin.');
-            }
-            else if (err.code === 'auth/invalid-credential' || err.code === 'auth/invalid-login-credentials') {
-                await tryCreateAccount();
+            console.error('Login Error:', err.code);
+            if (
+                err.code === 'auth/wrong-password' ||
+                err.code === 'auth/user-not-found' ||
+                err.code === 'auth/invalid-credential' ||
+                err.code === 'auth/invalid-login-credentials'
+            ) {
+                setError('E-posta veya şifre hatalı. Lütfen kontrol edin.');
+            } else if (err.code === 'auth/too-many-requests') {
+                setError('Çok fazla başarısız deneme. Lütfen biraz sonra tekrar deneyin.');
             } else {
-                setError('Giriş yapılırken bir hata oluştu: ' + err.message);
+                setError('Giriş yapılırken bir hata oluştu.');
             }
         } finally {
             setLoading(false);
@@ -113,96 +126,37 @@ export default function LoginPage() {
         const provider = new GoogleAuthProvider();
         try {
             const result = await signInWithPopup(auth, provider);
-
-            // Firestore'dan admin yetkisi kontrolü
-            const adminCheck = await checkAdminAccess(result.user.email || '');
-            if (!adminCheck.isAdmin) {
-                setError('Bu Google hesabı admin yetkisine sahip değil.');
-                setLoading(false);
-                return;
-            }
-
-            // Son giriş zamanını güncelle
-            await setDoc(doc(db, 'admins', result.user.email || ''), {
-                lastLogin: new Date()
-            }, { merge: true });
-
-            const validRoles = ["super_admin", "admin", "moderator", "support"] as const;
-            type Role = typeof validRoles[number];
-            const role: Role = validRoles.includes(adminCheck.role as Role)
-                ? adminCheck.role as Role
-                : "admin";
-
-            setCurrentAdmin({
-                id: result.user.uid,
-                name: adminCheck.name || result.user.displayName || 'Admin',
-                email: result.user.email || '',
-                role,
-            });
-            router.push('/admin');
+            await completeAdminSession(
+                result.user.uid,
+                result.user.email || '',
+                result.user.emailVerified,
+                result.user.displayName
+            );
         } catch (err: any) {
-            console.error("Google Login Error:", err);
+            console.error('Google Login Error:', err);
             if (err.code === 'auth/popup-closed-by-user') {
                 setError('Giriş penceresi kapatıldı.');
             } else if (err.code === 'auth/operation-not-allowed') {
                 setError('Google ile giriş Firebase konsolunda aktif değil.');
             } else {
-                setError('Google ile giriş hatası: ' + err.message);
+                setError('Google ile giriş yapılamadı.');
             }
         } finally {
             setLoading(false);
         }
     };
 
-    const tryCreateAccount = async () => {
-        try {
-            // 1. Önce Firebase Auth üzerinde hesabı oluştur (böylece istek atan kişi authenticated olur)
-            const newUser = await createUserWithEmailAndPassword(auth, email, password);
-
-            // 2. Şimdi authenticated olduğumuz için checkAdminAccess Firestore sorgusu hatasız çalışır
-            const adminCheck = await checkAdminAccess(email);
-
-            if (!adminCheck.isAdmin) {
-                // Eğer admin listesinde değilse, oluşturulan auth hesabını geri siliyoruz
-                await newUser.user.delete();
-                setError('Bu e-posta adresi admin yetkisine sahip değil.');
-                return;
-            }
-
-            const validRoles = ["super_admin", "admin", "moderator", "support"] as const;
-            type Role = typeof validRoles[number];
-            const role: Role = validRoles.includes(adminCheck.role as Role)
-                ? adminCheck.role as Role
-                : "admin";
-
-            setCurrentAdmin({
-                id: newUser.user.uid,
-                name: adminCheck.name,
-                email: newUser.user.email || '',
-                role,
-            });
-            router.push('/admin');
-        } catch (createErr: any) {
-            console.error("Account Creation Error:", createErr);
-            if (createErr.code === 'auth/email-already-in-use') {
-                setError('Bu e-posta adresi zaten kayıtlı fakat girilen şifre yanlış.');
-            } else {
-                setError('Hesap oluşturulamadı: ' + createErr.message);
-            }
-        }
-    };
-
     const handleForgotPassword = async () => {
-        if (!email) {
+        if (!email.trim()) {
             setError('Lütfen e-posta adresinizi girin.');
             return;
         }
         try {
-            await sendPasswordResetEmail(auth, email);
+            await sendPasswordResetEmail(auth, email.trim());
             setResetSent(true);
             setError('');
-        } catch (err: any) {
-            setError('Sıfırlama e-postası gönderilemedi: ' + err.message);
+        } catch {
+            setError('Sıfırlama e-postası gönderilemedi.');
         }
     };
 
@@ -210,13 +164,13 @@ export default function LoginPage() {
         <div className="min-h-screen flex items-center justify-center bg-background-dark p-4">
             <div className="w-full max-w-md space-y-8 glass p-8 rounded-2xl border border-primary/20">
                 <div className="text-center flex flex-col items-center">
-                    <img 
-                        src="/logo.png" 
-                        alt="Dengim Logo" 
+                    <img
+                        src="/logo.png"
+                        alt="Dengim Logo"
                         className="w-16 h-16 rounded-2xl object-cover mb-4 shadow-lg shadow-primary/20 border border-primary/20"
                     />
                     <h1 className="text-3xl font-black uppercase tracking-tight text-white">DENGİM</h1>
-                    <p className="text-primary text-xs font-bold uppercase tracking-widest mt-1">Dating Admin Portal</p>
+                    <p className="text-primary text-xs font-bold uppercase tracking-widest mt-1">Yönetim Paneli</p>
                 </div>
 
                 <div className="space-y-4">
@@ -224,7 +178,7 @@ export default function LoginPage() {
                         <Input
                             label="E-posta"
                             type="email"
-                            placeholder="admin@dengim.com"
+                            placeholder="support@dengim.app"
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                             required
@@ -288,8 +242,8 @@ export default function LoginPage() {
                     </div>
                 )}
 
-                <p className="text-center text-[10px] text-white/20 mt-6">
-                    Bu alan sadece yetkili personel içindir. IP Adresiniz kaydedilmektedir.
+                <p className="text-center text-[10px] text-white/30 mt-6">
+                    Bu alan sadece yetkili yöneticiler içindir.
                 </p>
             </div>
         </div>

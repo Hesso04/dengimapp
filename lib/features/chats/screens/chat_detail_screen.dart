@@ -44,6 +44,7 @@ class ChatDetailScreen extends StatefulWidget {
 class _ChatDetailScreenState extends State<ChatDetailScreen> {
   final ChatService _chatService = ChatService();
   final ScrollController _scrollController = ScrollController();
+  final FocusNode _inputFocusNode = FocusNode();
   
   ChatMessage? _replyingTo;
   bool _isSubmittingReport = false;
@@ -93,6 +94,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
     }
     _conversationSubscription?.cancel();
     _scrollController.dispose();
+    _inputFocusNode.dispose();
     super.dispose();
   }
 
@@ -427,6 +429,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
             otherUserId: widget.otherUserId,
             replyingTo: _replyingTo,
             onClearReply: () => setState(() => _replyingTo = null),
+            inputFocusNode: _inputFocusNode,
           ),
         ],
       ),
@@ -489,18 +492,22 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
   void _setReply(ChatMessage message) {
     setState(() => _replyingTo = message);
     // Klavyeyi aç
-    FocusScope.of(context).requestFocus(FocusNode());
+    _inputFocusNode.requestFocus();
   }
 
   /// Hızlı tepki ekle (double-tap)
   void _quickReact(ChatMessage message, String emoji) {
     _chatService.addReaction(widget.chatId, message.id, emoji);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('$emoji tepkisi eklendi!'),
+        content: Text(
+          '$emoji tepkisi eklendi!',
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+        ),
         duration: const Duration(milliseconds: 800),
         behavior: SnackBarBehavior.floating,
-        backgroundColor: AppColors.surfaceLight,
+        backgroundColor: isDark ? const Color(0xFF1F222A) : Colors.black87,
       ),
     );
   }

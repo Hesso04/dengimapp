@@ -45,6 +45,9 @@ class UserProfile {
   final String? fcmToken;
   final DateTime? boostUntil;
   DateTime? get boostedUntil => boostUntil;
+  final DateTime? likesUnlockUntil;
+  bool get hasUnlockedLikes =>
+      isPremium || (likesUnlockUntil != null && likesUnlockUntil!.isAfter(DateTime.now()));
   final bool isGhostMode;
   final bool isIncognitoMode;
   final bool hasReceivedWelcomeBonus;
@@ -90,6 +93,7 @@ class UserProfile {
     required this.blockedUsers,
     this.fcmToken,
     this.boostUntil,
+    this.likesUnlockUntil,
     this.isGhostMode = false,
     this.isIncognitoMode = false,
     this.isFrozen = false, // YENİ
@@ -190,6 +194,7 @@ class UserProfile {
       'blockedUsers': blockedUsers,
       'fcmToken': fcmToken,
       'boostUntil': boostUntil != null ? Timestamp.fromDate(boostUntil!) : null,
+      'likesUnlockUntil': likesUnlockUntil != null ? Timestamp.fromDate(likesUnlockUntil!) : null,
       'isGhostMode': isGhostMode,
       'isIncognitoMode': isIncognitoMode,
       'isFrozen': isFrozen, // YENİ
@@ -258,6 +263,9 @@ class UserProfile {
       fcmToken: map['fcmToken'],
       boostUntil: map['boostUntil'] is Timestamp 
           ? (map['boostUntil'] as Timestamp).toDate() 
+          : null,
+      likesUnlockUntil: map['likesUnlockUntil'] is Timestamp
+          ? (map['likesUnlockUntil'] as Timestamp).toDate()
           : null,
       isGhostMode: map['isGhostMode'] ?? false,
       isIncognitoMode: map['isIncognitoMode'] ?? false,

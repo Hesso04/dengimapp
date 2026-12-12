@@ -25,12 +25,22 @@ class ChatsScreen extends StatefulWidget {
 }
 
 class _ChatsScreenState extends State<ChatsScreen> {
+  final TextEditingController _searchController = TextEditingController();
+  late Future<List<UserProfile>> _matchesFuture;
+
   @override
   void initState() {
     super.initState();
+    _matchesFuture = DiscoveryService().getMatchedUsers();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<ChatProvider>().initConversations();
     });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   void _onChatTap(ChatConversation chat) {
@@ -275,6 +285,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
           const SizedBox(width: 10),
           Expanded(
             child: TextField(
+              controller: _searchController,
               onChanged: (value) {
                 context.read<ChatProvider>().filterChats(value);
               },
@@ -303,7 +314,10 @@ class _ChatsScreenState extends State<ChatsScreen> {
             builder: (context, provider, _) {
               if (provider.searchQuery.isEmpty) return const SizedBox.shrink();
               return GestureDetector(
-                onTap: () => provider.clearSearch(),
+                onTap: () {
+                  _searchController.clear();
+                  provider.clearSearch();
+                },
                 child: Padding(
                   padding: const EdgeInsets.only(right: 12),
                   child: Icon(Icons.cancel_rounded, color: AppColors.textSecondary, size: 18),
@@ -368,7 +382,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
             GestureDetector(
               onTap: () {
                 HapticFeedback.lightImpact();
-                MainScaffold.navigateToTab(0);
+                MainScaffold.navigateToTabByName(context, 'discover');
               },
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
@@ -427,7 +441,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
     final activeChatUserIds = chatProvider.conversations.map((c) => c.otherUserId).toSet();
 
     return FutureBuilder<List<UserProfile>>(
-      future: DiscoveryService().getMatchedUsers(),
+      future: _matchesFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const SizedBox.shrink();
@@ -551,8 +565,13 @@ class _ChatsScreenState extends State<ChatsScreen> {
             ),
           ),
         ).then((_) {
-          // Refresh conversations when returning
+          // Refresh conversations & new matches when returning
           chatProvider.initConversations();
+          if (mounted) {
+            setState(() {
+              _matchesFuture = DiscoveryService().getMatchedUsers();
+            });
+          }
         });
       }
     } catch (e) {

@@ -134,16 +134,7 @@ class BlockService {
       final iBlocked = await isBlocked(targetUserId);
       if (iBlocked) return true;
 
-      // 2. O beni engelledi mi?
-      final targetBlockedMeDoc = await _firestore
-          .collection('users')
-          .doc(targetUserId)
-          .collection('blocked_users')
-          .doc(currentUserId)
-          .get();
-      if (targetBlockedMeDoc.exists) return true;
-
-      // 3. Global blocks koleksiyonu kontrolü
+      // 2. Global blocks koleksiyonu kontrolü (çift yönlü)
       final globalBlockDoc1 = await _firestore.collection('blocks').doc('${currentUserId}_$targetUserId').get();
       if (globalBlockDoc1.exists) return true;
 

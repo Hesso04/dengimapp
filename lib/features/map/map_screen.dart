@@ -37,6 +37,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     });
   }
 
+  @override
+  void dispose() {
+    _mapController.dispose();
+    super.dispose();
+  }
+
   void _onUserTap(NearbyUser user) {
     _animatedMapMove(LatLng(user.latitude, user.longitude), 16);
     HapticFeedback.mediumImpact();
@@ -54,6 +60,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final Animation<double> animation = CurvedAnimation(parent: controller, curve: Curves.easeOutCubic);
 
     controller.addListener(() {
+      if (!mounted) return;
       _mapController.move(
         LatLng(latTween.evaluate(animation), lngTween.evaluate(animation)),
         zoomTween.evaluate(animation),
@@ -61,7 +68,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     });
 
     animation.addStatusListener((status) {
-      if (status == AnimationStatus.completed) controller.dispose();
+      if (status == AnimationStatus.completed || status == AnimationStatus.dismissed) {
+        controller.dispose();
+      }
     });
 
     controller.forward();
@@ -74,6 +83,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   }
 
   void _showUserProfile(NearbyUser user) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sheetBg = isDark ? AppColors.cardDark : Colors.white;
+    final textColor = isDark ? Colors.white : Colors.black;
+    final subColor = isDark ? Colors.white70 : Colors.black.withValues(alpha: 0.5);
+    final borderColor = isDark ? Colors.white12 : const Color(0xFFEEEEEE);
+
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
@@ -81,10 +96,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       builder: (context) => Container(
         margin: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: sheetBg,
           borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: Color(0xFFEEEEEE), width: 1.0),
-          boxShadow: [AppColors.neoShadowSmall],
+          border: Border.all(color: borderColor, width: 1.0),
+          boxShadow: isDark ? [] : [AppColors.neoShadowSmall],
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -98,17 +113,17 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                   width: 90,
                   height: 90,
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: sheetBg,
                     shape: BoxShape.circle,
-                    border: Border.all(color: Color(0xFFEEEEEE), width: 1.0),
-                    boxShadow: [AppColors.neoShadowSmall],
+                    border: Border.all(color: borderColor, width: 1.0),
+                    boxShadow: isDark ? [] : [AppColors.neoShadowSmall],
                   ),
                   child: ClipOval(
                     child: CachedNetworkImage(
                       imageUrl: user.avatarUrl,
                       fit: BoxFit.cover,
-                      placeholder: (context, url) => Container(color: Colors.black12),
-                      errorWidget: (context, url, error) => const Icon(Icons.person, color: Colors.black, size: 40),
+                      placeholder: (context, url) => Container(color: isDark ? Colors.white10 : Colors.black12),
+                      errorWidget: (context, url, error) => Icon(Icons.person, color: textColor, size: 40),
                     ),
                   ),
                 ),
@@ -119,7 +134,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                     children: [
                       Text(
                         '${user.name}, ${user.age}'.toUpperCase(), 
-                        style: GoogleFonts.outfit(fontSize: 24, fontWeight: FontWeight.w900, color: Colors.black)
+                        style: GoogleFonts.outfit(fontSize: 24, fontWeight: FontWeight.w900, color: textColor)
                       ),
                       const SizedBox(height: 6),
                       Row(
@@ -129,7 +144,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                             decoration: BoxDecoration(
                               color: user.isOnline ? AppColors.green : AppColors.red, 
                               shape: BoxShape.circle,
-                              border: Border.all(color: Colors.black, width: 1.5),
+                              border: Border.all(color: isDark ? Colors.white54 : Colors.black, width: 1.5),
                             )
                           ),
                           const SizedBox(width: 8),
@@ -138,7 +153,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                             style: GoogleFonts.outfit(
                               fontSize: 12, 
                               fontWeight: FontWeight.w900,
-                              color: Colors.black.withValues(alpha: 0.5),
+                              color: subColor,
                             )
                           ),
                         ],
@@ -170,8 +185,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                         decoration: BoxDecoration(
                           color: AppColors.primary,
                           borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: Color(0xFFEEEEEE), width: 1.0),
-                          boxShadow: [AppColors.neoShadowSmall],
+                          border: Border.all(color: borderColor, width: 1.0),
+                          boxShadow: isDark ? [] : [AppColors.neoShadowSmall],
                         ),
                         child: Center(
                           child: Text(
@@ -188,12 +203,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                     child: Container(
                       width: 60, height: 60,
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: isDark ? const Color(0xFF1F222A) : Colors.white,
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: Color(0xFFEEEEEE), width: 1.0),
-                        boxShadow: [AppColors.neoShadowSmall],
+                        border: Border.all(color: borderColor, width: 1.0),
+                        boxShadow: isDark ? [] : [AppColors.neoShadowSmall],
                       ),
-                      child: const Icon(Icons.close, color: Colors.black, size: 28),
+                      child: Icon(Icons.close, color: textColor, size: 28),
                     ),
                   ),
                 ],
@@ -208,8 +223,14 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sheetBg = isDark ? AppColors.cardDark : Colors.white;
+    final textColor = isDark ? Colors.white : Colors.black;
+    final borderColor = isDark ? Colors.white12 : const Color(0xFFEEEEEE);
+    final screenH = MediaQuery.of(context).size.height;
+
     return Scaffold(
-      backgroundColor: AppColors.scaffold,
+      backgroundColor: isDark ? AppColors.scaffoldDark : AppColors.scaffold,
       body: Consumer<MapProvider>(
         builder: (context, provider, child) {
           return Stack(
@@ -222,12 +243,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                   initialZoom: _initialZoom,
                   minZoom: 3,
                   maxZoom: 18,
-                  backgroundColor: AppColors.scaffold,
+                  backgroundColor: isDark ? AppColors.scaffoldDark : AppColors.scaffold,
                 ),
                 children: [
                   TileLayer(
                     urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                    userAgentPackageName: 'com.dengim.app',
+                    userAgentPackageName: 'dengim.kim',
                     tileBuilder: (context, tileWidget, tile) {
                       if (!provider.isDarkMode) return tileWidget;
                       return ColorFiltered(
@@ -249,12 +270,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                       // Benim Konumum
                       Marker(
                         point: provider.currentLocation,
-                        width: 80, height: 80,
+                        width: 28, height: 28,
                         child: _buildMyLocationMarker(),
                       ),
                       ...provider.nearbyUsers.map((user) => Marker(
                         point: LatLng(user.latitude, user.longitude),
-                        width: 60, height: 75,
+                        width: 72, height: 84,
                         child: GestureDetector(
                           onTap: () => _onUserTap(user),
                           child: _buildUserMarker(user),
@@ -269,7 +290,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 const Center(child: CircularProgressIndicator(color: AppColors.primary)),
                 
               Positioned(top: 0, left: 0, right: 0, child: _buildTopBar(provider.nearbyUsers.length)),
-              Positioned(right: 20, bottom: 350, child: _buildZoomControls()),
+              Positioned(
+                right: 16,
+                bottom: (screenH * 0.37).clamp(200.0, 380.0),
+                child: _buildZoomControls(),
+              ),
               DraggableScrollableSheet(
                 initialChildSize: 0.35,
                 minChildSize: 0.12,
@@ -277,9 +302,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 builder: (context, scrollController) {
                   return Container(
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: sheetBg,
                       borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-                      border: Border.all(color: Color(0xFFEEEEEE), width: 1.0),
+                      border: Border.all(color: borderColor, width: 1.0),
                     ),
                     child: SingleChildScrollView(
                       controller: scrollController,
@@ -292,7 +317,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                             Center(
                               child: Container(
                                 width: 40, height: 4, margin: const EdgeInsets.only(bottom: 20),
-                                decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(2)),
+                                decoration: BoxDecoration(
+                                  color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.2),
+                                  borderRadius: BorderRadius.circular(2),
+                                ),
                               ),
                             ),
                             
@@ -300,14 +328,14 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Text('YAKININDAKİLER', style: GoogleFonts.outfit(fontWeight: FontWeight.w900, color: Colors.black, letterSpacing: 1.0)),
+                                Text('YAKININDAKİLER', style: GoogleFonts.outfit(fontWeight: FontWeight.w900, color: textColor, letterSpacing: 1.0)),
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                                   decoration: BoxDecoration(
                                     color: AppColors.primary, 
                                     borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(color: Color(0xFFEEEEEE), width: 1.0),
-                                    boxShadow: [AppColors.neoShadowSmall],
+                                    border: Border.all(color: borderColor, width: 1.0),
+                                    boxShadow: isDark ? [] : [AppColors.neoShadowSmall],
                                   ),
                                   child: Text('${provider.nearbyUsers.length} KİŞİ', style: GoogleFonts.outfit(fontWeight: FontWeight.w900, color: Colors.white, fontSize: 10)),
                                 ),
@@ -318,19 +346,19 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                             // Slider
                             Row(
                               children: [
-                                Text('MESAFE: ${provider.searchRadius.toInt()} KM'.toUpperCase(), style: GoogleFonts.outfit(color: Colors.black, fontSize: 12, fontWeight: FontWeight.w900)),
+                                Text('MESAFE: ${provider.searchRadius.toInt()} KM'.toUpperCase(), style: GoogleFonts.outfit(color: textColor, fontSize: 12, fontWeight: FontWeight.w900)),
                                 Expanded(
                                   child: SliderTheme(
                                     data: SliderTheme.of(context).copyWith(
-                                      activeTrackColor: Colors.black,
-                                      inactiveTrackColor: Colors.black12,
+                                      activeTrackColor: isDark ? Colors.white : Colors.black,
+                                      inactiveTrackColor: isDark ? Colors.white12 : Colors.black12,
                                       thumbColor: AppColors.primary,
                                       overlayColor: AppColors.primary.withValues(alpha: 0.2),
                                       trackHeight: 4,
                                       thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 10, elevation: 2),
                                     ),
                                     child: Slider(
-                                      value: provider.searchRadius,
+                                      value: provider.searchRadius.clamp(10.0, 1000.0),
                                       min: 10,
                                       max: 1000,
                                       onChanged: (val) {
@@ -426,15 +454,20 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   }
 
   Widget _buildTopBar(int activeCount) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final barBg = isDark ? AppColors.cardDark : Colors.white;
+    final textColor = isDark ? Colors.white : Colors.black;
+    final borderColor = isDark ? Colors.white12 : const Color(0xFFEEEEEE);
+
     return SafeArea(
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: barBg,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: Color(0xFFEEEEEE), width: 1.0),
-          boxShadow: [AppColors.neoShadowSmall],
+          border: Border.all(color: borderColor, width: 1.0),
+          boxShadow: isDark ? [] : [AppColors.neoShadowSmall],
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -444,7 +477,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               style: GoogleFonts.outfit(
                 fontSize: 18,
                 fontWeight: FontWeight.w900,
-                color: Colors.black,
+                color: textColor,
               ),
             ),
             Container(
@@ -452,13 +485,13 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               decoration: BoxDecoration(
                 color: activeCount > 0 
                     ? AppColors.primary
-                    : Colors.white,
+                    : barBg,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: Colors.black,
-                  width: AppColors.neoBorderWidthSmall,
+                  color: activeCount > 0 ? AppColors.primary : borderColor,
+                  width: 1.0,
                 ),
-                boxShadow: activeCount > 0 ? [AppColors.neoShadowSmall] : null,
+                boxShadow: (activeCount > 0 && !isDark) ? [AppColors.neoShadowSmall] : null,
               ),
               child: Row(
                 children: [
@@ -468,7 +501,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                     decoration: BoxDecoration(
                       color: activeCount > 0 ? AppColors.green : AppColors.red, 
                       shape: BoxShape.circle,
-                      border: Border.all(color: Colors.black, width: 1.5),
+                      border: Border.all(color: Colors.white, width: 1.5),
                     )
                   ),
                   const SizedBox(width: 8),
@@ -479,7 +512,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                     style: GoogleFonts.outfit(
                       fontSize: 10, 
                       fontWeight: FontWeight.w900, 
-                      color: activeCount > 0 ? Colors.white : Colors.black,
+                      color: activeCount > 0 ? Colors.white : textColor,
                     ),
                   ),
                 ],
@@ -514,17 +547,18 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   }
 
   Widget _buildControlButton({required IconData icon, required VoidCallback onTap}) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return GestureDetector(
       onTap: onTap,
       child: Container(
         width: 48, height: 48,
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: isDark ? AppColors.cardDark : Colors.white,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Color(0xFFEEEEEE), width: 1.0),
-          boxShadow: [AppColors.neoShadowSmall],
+          border: Border.all(color: isDark ? Colors.white12 : const Color(0xFFEEEEEE), width: 1.0),
+          boxShadow: isDark ? [] : [AppColors.neoShadowSmall],
         ),
-        child: Icon(icon, color: Colors.black, size: 24),
+        child: Icon(icon, color: isDark ? Colors.white : Colors.black, size: 24),
       ),
     );
   }

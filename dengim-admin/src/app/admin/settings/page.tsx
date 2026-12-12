@@ -12,16 +12,18 @@ import { updatePassword, reauthenticateWithCredential, EmailAuthProvider } from 
 import { auth } from '@/lib/firebase';
 import { adminService, type AdminUser } from '@/services/adminService';
 import { ConfigService } from '@/services/configService';
+import { useAdminStore } from '@/store/adminStore';
 
 const settingSections = [
     { id: 'general', label: 'Genel', icon: 'tune' },
     { id: 'security', label: 'Güvenlik', icon: 'shield' },
     { id: 'admins', label: 'Yöneticiler', icon: 'admin_panel_settings' },
-    { id: 'api', label: 'API', icon: 'api' },
     { id: 'playstore', label: 'Play Store', icon: 'store' },
 ];
 
 export default function SettingsPage() {
+    const { currentAdmin } = useAdminStore();
+    const isSuperAdmin = currentAdmin?.role === 'super_admin';
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [activeSection, setActiveSection] = useState('general');
@@ -92,18 +94,30 @@ export default function SettingsPage() {
     }, []);
 
     const handleSave = async () => {
+        const safeMinAge = Number.isFinite(minimumAge) ? Math.max(18, minimumAge) : 18;
+        const safeMaxDist = Number.isFinite(maxDistance) ? Math.max(5, maxDistance) : 100;
+        const safeDailyLikes = Number.isFinite(dailyLikeLimit) ? Math.max(1, dailyLikeLimit) : 25;
+        const wLoc = Number.isFinite(locationWeight) ? locationWeight : 35;
+        const wInt = Number.isFinite(interestsWeight) ? interestsWeight : 40;
+        const wAct = Number.isFinite(activityWeight) ? activityWeight : 25;
+
+        if (wLoc + wInt + wAct !== 100) {
+            alert(`Eşleşme ağırlıklarının toplamı %100 olmalıdır (Şu an: ${wLoc + wInt + wAct}%).`);
+            return;
+        }
+
         setSaving(true);
         try {
             await ConfigService.updateConfig({
                 isVipEnabled,
                 isAdsEnabled,
                 isCreditsEnabled,
-                minimumAge,
-                maxDistance,
-                dailyLikeLimit,
-                locationWeight,
-                interestsWeight,
-                activityWeight,
+                minimumAge: safeMinAge,
+                maxDistance: safeMaxDist,
+                dailyLikeLimit: safeDailyLikes,
+                locationWeight: wLoc,
+                interestsWeight: wInt,
+                activityWeight: wAct,
                 isMaintenanceMode,
                 maintenanceMessage,
                 minVersion,
@@ -120,6 +134,10 @@ export default function SettingsPage() {
     };
 
     const handleAddAdmin = async () => {
+        if (!isSuperAdmin) {
+            alert('Yalnızca Süper Admin yeni yönetici ekleyebilir.');
+            return;
+        }
         if (!newAdmin.name || !newAdmin.email) return;
         const success = await adminService.addAdmin(newAdmin);
         if (success) {
@@ -133,6 +151,14 @@ export default function SettingsPage() {
     };
 
     const handleDeleteAdmin = async (email: string) => {
+        if (!isSuperAdmin) {
+            alert('Yalnızca Süper Admin yönetici silebilir.');
+            return;
+        }
+        if (currentAdmin?.email === email) {
+            alert('Kendi yönetici hesabınızı silemezsiniz.');
+            return;
+        }
         if (!confirm('Bu yöneticiyi silmek istediğinize emin misiniz?')) return;
         const success = await adminService.deleteAdmin(email);
         if (success) {
@@ -147,6 +173,12 @@ export default function SettingsPage() {
             return;
         }
         if (!auth.currentUser) return;
+
+        const hasPasswordProvider = auth.currentUser.providerData.some((p) => p.providerId === 'password');
+        if (!hasPasswordProvider) {
+            alert('Google hesabı ile giriş yaptığınız için şifre değişikliği Google Hesabınız üzerinden yapılmalıdır.');
+            return;
+        }
 
         setIsUpdatingPassword(true);
         try {
@@ -166,7 +198,16 @@ export default function SettingsPage() {
         }
     };
 
-    if (loading) return null;
+    if (loading) {
+        return (
+            <div className="flex min-h-screen bg-background-dark">
+                <Sidebar />
+                <div className="flex-1 flex items-center justify-center">
+                    <div className="h-10 w-10 border-4 border-primary border-t-transparent rounded-full animate-spin" />
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="flex min-h-screen bg-background-dark">
@@ -344,7 +385,7 @@ export default function SettingsPage() {
                                         <Card key={admin.email} glass className="p-4 flex items-center justify-between">
                                             <div className="flex items-center gap-4">
                                                 <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold">
-                                                    {admin.name[0]}
+                                                    {(admin.name?.[0] || admin.email?.[0] || 'A').toUpperCase()}
                                                 </div>
                                                 <div>
                                                     <p className="font-bold text-white">{admin.name}</p>
@@ -362,26 +403,6 @@ export default function SettingsPage() {
                                         </Card>
                                     ))}
                                 </div>
-                            </div>
-                        )}
-
-                        {activeSection === 'api' && (
-                            <div className="max-w-2xl space-y-6">
-                                <Card glass className="p-6">
-                                    <h3 className="text-lg font-bold text-white mb-6">API Entegrasyonları</h3>
-                                    <div className="p-4 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl mb-6">
-                                        <p className="text-emerald-400 text-sm font-medium">API servisleri şu an aktif ve sağlıklı çalışıyor.</p>
-                                    </div>
-                                    <div className="space-y-4">
-                                        <div className="p-4 bg-white/5 rounded-2xl">
-                                            <p className="text-xs text-white/40 mb-1">Production Key</p>
-                                            <div className="flex items-center justify-between gap-4">
-                                                <code className="text-sm text-white/80 font-mono truncate">pk_live_83921...</code>
-                                                <Button variant="ghost" size="sm">Kopyala</Button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </Card>
                             </div>
                         )}
 

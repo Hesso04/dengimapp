@@ -19,47 +19,20 @@ class UserProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      // Önce tek seferlik çek
       _currentUser = await _profileService.getUserProfile();
-      
-      // Sonra stream'i başlat
+
       _profileSubscription?.cancel();
-      _profileSubscription = _profileService.getProfileStream().listen((profile) async {
-        if (profile != null) {
-          // MASTER ADMIN AUTO-PREMIUM PATCH
-          final masterEmails = ['omerbedirhano@gmail.com', 'admin@dengim.com'];
-          if (masterEmails.contains(profile.email.toLowerCase()) && (!profile.isPremium || profile.subscriptionTier != 'platinum')) {
-            LogService.i("Master account detected: ${profile.email}. Upgrading to Platinum Premium...");
-            try {
-              await _profileService.updateProfile(
-                isPremium: true, 
-                isVerified: true,
-                subscriptionTier: 'platinum'
-              );
-            } catch (e) {
-              LogService.e("Failed to auto-upgrade master account", e);
-            }
+      _profileSubscription = _profileService.getProfileStream().listen(
+        (profile) {
+          if (profile != null) {
+            _currentUser = profile;
+            notifyListeners();
           }
-
-          // WELCOME BONUS PATCH FOR ALL USERS
-          if (!profile.hasReceivedWelcomeBonus) {
-            LogService.i("Granting welcome bonus to ${profile.email}...");
-            try {
-              await _profileService.updateProfile(
-                isPremium: true,
-                subscriptionTier: 'gold',
-                credits: profile.credits + 1000,
-                hasReceivedWelcomeBonus: true,
-              );
-            } catch (e) {
-               LogService.e("Failed to grant welcome bonus", e);
-            }
-          }
-
-          _currentUser = profile;
-          notifyListeners();
-        }
-      });
+        },
+        onError: (e) {
+          LogService.e("Profile stream error", e);
+        },
+      );
 
       LogService.i("User profile monitoring started: ${_currentUser?.name}");
     } catch (e) {
@@ -82,6 +55,8 @@ class UserProvider extends ChangeNotifier {
   }
 
   void clearUser() {
+    _profileSubscription?.cancel();
+    _profileSubscription = null;
     _currentUser = null;
     notifyListeners();
   }

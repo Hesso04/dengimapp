@@ -15,6 +15,8 @@ import 'package:share_plus/share_plus.dart';
 import 'widgets/video_player_modal.dart';
 import '../../core/providers/credit_provider.dart';
 import '../../core/providers/subscription_provider.dart';
+import '../../core/services/biometric_service.dart';
+import '../../core/services/pin_lock_service.dart';
 import '../payment/premium_offer_screen.dart';
 import '../ads/screens/watch_and_earn_screen.dart';
 import 'widgets/voice_profile_player.dart';
@@ -276,6 +278,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         color: isDark ? const Color(0xFF1F1F23) : Colors.white,
                         textColor: isDark ? Colors.white70 : AppColors.textSecondary,
                         onTap: () async {
+                          await PinLockService().clearAll();
+                          await BiometricService().setBiometricLockEnabled(false);
                           await AuthService().signOut();
                           if (context.mounted) {
                             context.read<UserProvider>().clearUser();
@@ -959,10 +963,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
       PremiumPlanItem(title: 'Özel foto içgörüleri', gold: true, platinum: true),
       PremiumPlanItem(title: 'Beğenileri hızlandır', gold: true, platinum: true),
       PremiumPlanItem(title: 'Her gün öne çık', gold: true, platinum: true),
-      PremiumPlanItem(title: 'Sınırsız beğeni', gold: true, platinum: false),
-      PremiumPlanItem(title: 'Seni beğenenleri gör', gold: true, platinum: false),
-      PremiumPlanItem(title: 'Gelişmiş filtreler', gold: true, platinum: false),
-      PremiumPlanItem(title: 'Gizli mod', gold: true, platinum: false),
+      PremiumPlanItem(title: 'Sınırsız beğeni', gold: true, platinum: true),
+      PremiumPlanItem(title: 'Seni beğenenleri gör', gold: true, platinum: true),
+      PremiumPlanItem(title: 'Gelişmiş filtreler', gold: true, platinum: true),
+      PremiumPlanItem(title: 'Gizli mod', gold: true, platinum: true),
       PremiumPlanItem(title: 'Haftada 2 iltifat', gold: true, platinum: true),
       PremiumPlanItem(title: 'Konum değiştirme', gold: false, platinum: true),
       PremiumPlanItem(title: 'Süper beğeni + %50', gold: false, platinum: true),

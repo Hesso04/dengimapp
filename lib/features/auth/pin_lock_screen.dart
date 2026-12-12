@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/services/biometric_service.dart';
 import '../../core/services/pin_lock_service.dart';
 import 'services/auth_service.dart';
 import 'login_screen.dart';
@@ -9,11 +11,13 @@ import 'login_screen.dart';
 class PinLockScreen extends StatefulWidget {
   final VoidCallback onUnlocked;
   final bool isSettingPinMode;
+  final bool verifyOnlyMode;
 
   const PinLockScreen({
     super.key,
     required this.onUnlocked,
     this.isSettingPinMode = false,
+    this.verifyOnlyMode = false,
   });
 
   @override
@@ -26,9 +30,84 @@ class _PinLockScreenState extends State<PinLockScreen> {
   bool _isConfirming = false;
   String _errorMessage = '';
   bool _isError = false;
+  int _lockoutSeconds = 0;
+  Timer? _lockoutTimer;
+  bool _biometricEnabled = false;
+  bool _biometricTried = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _initSecurityState();
+  }
+
+  @override
+  void dispose() {
+    _lockoutTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _initSecurityState() async {
+    await _syncLockoutState();
+    if (!widget.isSettingPinMode) {
+      final enabled = await BiometricService().isBiometricLockEnabled();
+      final available = await BiometricService().isBiometricAvailable();
+      if (!mounted) return;
+      setState(() => _biometricEnabled = enabled && available);
+      if (_biometricEnabled && _lockoutSeconds == 0 && !_biometricTried) {
+        _biometricTried = true;
+        _tryBiometricAuth();
+      }
+    }
+  }
+
+  Future<void> _syncLockoutState() async {
+    final secs = await PinLockService().getRemainingLockoutSeconds();
+    if (!mounted) return;
+    setState(() {
+      _lockoutSeconds = secs;
+      if (secs > 0) {
+        _isError = true;
+        _errorMessage = 'Çok fazla hatalı deneme! $secs sn bekleyin.';
+      }
+    });
+    if (secs > 0) {
+      _lockoutTimer?.cancel();
+      _lockoutTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+        if (!mounted) {
+          timer.cancel();
+          return;
+        }
+        if (_lockoutSeconds <= 1) {
+          timer.cancel();
+          setState(() {
+            _lockoutSeconds = 0;
+            _isError = false;
+            _errorMessage = '';
+          });
+        } else {
+          setState(() {
+            _lockoutSeconds--;
+            _isError = true;
+            _errorMessage = 'Çok fazla hatalı deneme! $_lockoutSeconds sn bekleyin.';
+          });
+        }
+      });
+    }
+  }
+
+  Future<void> _tryBiometricAuth() async {
+    if (_lockoutSeconds > 0 || widget.isSettingPinMode) return;
+    final ok = await BiometricService().authenticate();
+    if (ok && mounted) {
+      await PinLockService().resetFailedAttempts();
+      HapticFeedback.mediumImpact();
+      widget.onUnlocked();
+    }
+  }
 
   void _onKeyPress(String digit) {
-    if (_enteredPin.length >= 4) return;
+    if (_lockoutSeconds > 0 || _enteredPin.length >= 4) return;
     HapticFeedback.lightImpact();
 
     setState(() {
@@ -43,7 +122,7 @@ class _PinLockScreenState extends State<PinLockScreen> {
   }
 
   void _onBackspace() {
-    if (_enteredPin.isEmpty) return;
+    if (_lockoutSeconds > 0 || _enteredPin.isEmpty) return;
     HapticFeedback.lightImpact();
     setState(() {
       _isError = false;
@@ -55,14 +134,12 @@ class _PinLockScreenState extends State<PinLockScreen> {
   Future<void> _processPin() async {
     if (widget.isSettingPinMode) {
       if (!_isConfirming) {
-        // İlk PIN girildi
         setState(() {
           _firstPinAttempt = _enteredPin;
           _enteredPin = '';
           _isConfirming = true;
         });
       } else {
-        // İkinci doğrulama PIN'i girildi
         if (_enteredPin == _firstPinAttempt) {
           final success = await PinLockService().setPin(_enteredPin);
           if (success && mounted) {
@@ -81,7 +158,6 @@ class _PinLockScreenState extends State<PinLockScreen> {
         }
       }
     } else {
-      // Normal Kilit Açma Modu
       final isValid = await PinLockService().verifyPin(_enteredPin);
       if (isValid) {
         HapticFeedback.mediumImpact();
@@ -89,10 +165,15 @@ class _PinLockScreenState extends State<PinLockScreen> {
       } else {
         HapticFeedback.vibrate();
         setState(() {
-          _isError = true;
-          _errorMessage = 'Hatalı PIN kodu! Lütfen tekrar giriniz.';
           _enteredPin = '';
         });
+        await _syncLockoutState();
+        if (mounted && _lockoutSeconds == 0) {
+          setState(() {
+            _isError = true;
+            _errorMessage = 'Hatalı PIN kodu! Lütfen tekrar giriniz.';
+          });
+        }
       }
     }
   }
@@ -165,9 +246,14 @@ class _PinLockScreenState extends State<PinLockScreen> {
       subtitleText = _isConfirming
           ? 'Doğrulamak için 4 haneli PIN kodunuzu tekrar girin.'
           : 'Uygulamanızı korumak için 4 haneli bir PIN belirleyin.';
+    } else if (widget.verifyOnlyMode) {
+      titleText = 'MEVCUT PIN DOĞRULAMASI';
+      subtitleText = 'Güvenlik ayarını değiştirmek için mevcut PIN kodunuzu girin.';
     }
 
-    return Scaffold(
+    return PopScope(
+      canPop: widget.isSettingPinMode || widget.verifyOnlyMode,
+      child: Scaffold(
       backgroundColor: bgColor,
       body: SafeArea(
         child: Padding(
@@ -266,7 +352,7 @@ class _PinLockScreenState extends State<PinLockScreen> {
               const SizedBox(height: 24),
 
               // Çıkış Yap / Hesabı Yeniden Aç Butonu
-              if (!widget.isSettingPinMode)
+              if (!widget.isSettingPinMode && !widget.verifyOnlyMode)
                 TextButton(
                   onPressed: _handleLogout,
                   child: Text(
@@ -284,6 +370,7 @@ class _PinLockScreenState extends State<PinLockScreen> {
           ),
         ),
       ),
+    ),
     );
   }
 
@@ -310,7 +397,20 @@ class _PinLockScreenState extends State<PinLockScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
-            const SizedBox(width: 72, height: 72),
+            if (_biometricEnabled && !widget.isSettingPinMode)
+              InkWell(
+                onTap: _tryBiometricAuth,
+                borderRadius: BorderRadius.circular(36),
+                child: SizedBox(
+                  width: 72,
+                  height: 72,
+                  child: Center(
+                    child: Icon(Icons.fingerprint_rounded, color: AppColors.primary, size: 30),
+                  ),
+                ),
+              )
+            else
+              const SizedBox(width: 72, height: 72),
             _buildKeyButton('0', keyBg, textColor),
             InkWell(
               onTap: _onBackspace,

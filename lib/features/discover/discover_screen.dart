@@ -18,6 +18,8 @@ import '../../core/constants/tier_limits.dart';
 import '../payment/premium_offer_screen.dart';
 import '../../core/widgets/premium_required_modal.dart';
 import 'user_profile_detail_screen.dart';
+import '../chats/services/chat_service.dart';
+import '../chats/screens/chat_detail_screen.dart';
 import 'widgets/discover_header.dart';
 import 'widgets/discover_empty_state.dart';
 import 'widgets/match_overlay.dart';
@@ -166,18 +168,22 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           context: context,
           featureType: DiscoverFeatureType.superLike,
           onActivated: () {
-            _performSuperLike(user);
+            _performSuperLike(user, paidOverride: true);
           },
         );
       }
     }
   }
 
-  Future<void> _performSuperLike(UserProfile user) async {
-    await _performSwipeAction(user, 'super_like');
+  Future<void> _performSuperLike(UserProfile user, {bool paidOverride = false}) async {
+    await _performSwipeAction(user, 'super_like', paidOverride: paidOverride);
   }
 
-  Future<void> _performSwipeAction(UserProfile user, String action) async {
+  Future<void> _performSwipeAction(
+    UserProfile user,
+    String action, {
+    bool paidOverride = false,
+  }) async {
     HapticFeedback.mediumImpact();
     
     setState(() {
@@ -194,6 +200,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         user.uid,
         action,
         userTier: userTier,
+        paidOverride: paidOverride,
       );
 
       if (!result.success && action != 'dislike') {
@@ -753,7 +760,27 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                 MatchOverlay(
                   matchedUser: _matchedUser!,
                   onDismiss: _dismissMatch,
-                  onMessage: _dismissMatch,
+                  onMessage: () async {
+                    final matched = _matchedUser!;
+                    _dismissMatch();
+                    try {
+                      final chatId = await ChatService().startChat(matched.uid);
+                      if (!mounted) return;
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => ChatDetailScreen(
+                            chatId: chatId,
+                            otherUserId: matched.uid,
+                            otherUserName: matched.name,
+                            otherUserAvatar: matched.imageUrl,
+                          ),
+                        ),
+                      );
+                    } catch (e) {
+                      LogService.e("Failed to open chat from match overlay", e);
+                    }
+                  },
                 ),
             ],
           );

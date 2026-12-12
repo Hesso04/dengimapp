@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -199,7 +200,10 @@ class ChatBubble extends StatefulWidget {
 }
 
 class _ChatBubbleState extends State<ChatBubble> {
-  final AudioPlayer _audioPlayer = AudioPlayer();
+  AudioPlayer? _audioPlayer;
+  StreamSubscription? _playerStateSub;
+  StreamSubscription? _positionSub;
+  StreamSubscription? _durationSub;
   bool _isPlaying = false;
   Duration _duration = Duration.zero;
   Duration _position = Duration.zero;
@@ -208,17 +212,30 @@ class _ChatBubbleState extends State<ChatBubble> {
   void initState() {
     super.initState();
     if (widget.message.type == MessageType.audio) {
-      _initAudio();
+      final parts = widget.message.content.split('|');
+      if (parts.length > 1) {
+        _duration = Duration(seconds: int.tryParse(parts[1]) ?? 0);
+      }
     }
   }
 
-  void _initAudio() {
-    final parts = widget.message.content.split('|');
-    if (parts.length > 1) {
-      _duration = Duration(seconds: int.tryParse(parts[1]) ?? 0);
-    }
+  AudioPlayer _ensureAudioPlayer() {
+    if (_audioPlayer != null) return _audioPlayer!;
+    final player = AudioPlayer();
+    _audioPlayer = player;
 
-    _audioPlayer.playerStateStream.listen((state) {
+    _playerStateSub = player.playerStateStream.listen((state) {
+      if (state.processingState == ProcessingState.completed) {
+        player.pause();
+        player.seek(Duration.zero);
+        if (mounted) {
+          setState(() {
+            _isPlaying = false;
+            _position = Duration.zero;
+          });
+        }
+        return;
+      }
       if (mounted) {
         setState(() {
           _isPlaying = state.playing;
@@ -226,7 +243,7 @@ class _ChatBubbleState extends State<ChatBubble> {
       }
     });
 
-    _audioPlayer.positionStream.listen((pos) {
+    _positionSub = player.positionStream.listen((pos) {
       if (mounted) {
         setState(() {
           _position = pos;
@@ -234,27 +251,30 @@ class _ChatBubbleState extends State<ChatBubble> {
       }
     });
 
-    _audioPlayer.durationStream.listen((dur) {
+    _durationSub = player.durationStream.listen((dur) {
       if (dur != null && mounted) {
         setState(() {
           _duration = dur;
         });
       }
     });
+
+    return player;
   }
 
   Future<void> _togglePlay() async {
     final parts = widget.message.content.split('|');
     final audioUrl = parts[0];
+    final player = _ensureAudioPlayer();
 
     if (_isPlaying) {
-      await _audioPlayer.pause();
+      await player.pause();
     } else {
       try {
-        if (_audioPlayer.audioSource == null) {
-          await _audioPlayer.setUrl(audioUrl);
+        if (player.audioSource == null) {
+          await player.setUrl(audioUrl);
         }
-        await _audioPlayer.play();
+        await player.play();
       } catch (e) {
         debugPrint('Audio play error: $e');
       }
@@ -269,7 +289,10 @@ class _ChatBubbleState extends State<ChatBubble> {
 
   @override
   void dispose() {
-    _audioPlayer.dispose();
+    _playerStateSub?.cancel();
+    _positionSub?.cancel();
+    _durationSub?.cancel();
+    _audioPlayer?.dispose();
     super.dispose();
   }
 

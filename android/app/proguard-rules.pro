@@ -114,6 +114,18 @@
 # Google Sign-In
 -keep class com.google.android.gms.auth.** { *; }
 
+# Google Play Billing (In-App Purchases)
+-keep class com.android.billingclient.** { *; }
+-dontwarn com.android.billingclient.**
+
+# Facebook Login SDK
+-keep class com.facebook.** { *; }
+-dontwarn com.facebook.**
+
+# Flutter Local Notifications & Gson
+-keep class com.dexterous.flutterlocalnotifications.** { *; }
+-dontwarn com.dexterous.flutterlocalnotifications.**
+
 # Prevent stripping of Serializable classes
 -keepclassmembers class * implements java.io.Serializable {
     static final long serialVersionUID;

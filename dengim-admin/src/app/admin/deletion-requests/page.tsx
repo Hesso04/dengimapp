@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { Header } from '@/components/layout/Header';
+import { BottomNav } from '@/components/layout/BottomNav';
 import { DeletionService } from '@/services/deletionService';
 import { DeletionRequest } from '@/types';
 import { formatRelativeTime } from '@/lib/utils';
@@ -152,6 +153,7 @@ export default function DeletionRequestsPage() {
                         </div>
                     )}
                 </main>
+                <BottomNav />
             </div>
         </div>
     );

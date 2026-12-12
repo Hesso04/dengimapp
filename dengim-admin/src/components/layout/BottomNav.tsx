@@ -19,8 +19,9 @@ export function BottomNav() {
         <nav className="fixed bottom-0 left-0 right-0 z-50 md:hidden bg-background-dark/95 backdrop-blur-xl border-t border-white/5 px-6 py-3">
             <div className="flex justify-between items-center">
                 {navItems.map((item) => {
-                    const isActive = pathname === item.href ||
-                        (item.href !== '/' && pathname.startsWith(item.href));
+                    const isActive = item.href === '/admin'
+                        ? pathname === '/admin'
+                        : pathname.startsWith(item.href);
 
                     return (
                         <Link

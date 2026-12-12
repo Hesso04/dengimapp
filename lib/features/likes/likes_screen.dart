@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/theme/app_colors.dart';
 import '../auth/models/user_profile.dart';
+import '../chats/screens/chat_detail_screen.dart';
+import '../chats/services/chat_service.dart';
 import '../payment/premium_offer_screen.dart';
 
 import 'package:provider/provider.dart';
@@ -29,12 +31,13 @@ class _LikesScreenState extends State<LikesScreen> {
   final Set<String> _unlockedLikeUserIds = {};
 
   void _showLikeUnlockModal(BuildContext context, UserProfile user) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final outerContext = this.context;
+    final isDark = Theme.of(outerContext).brightness == Brightness.dark;
 
     showModalBottomSheet(
-      context: context,
+      context: outerContext,
       backgroundColor: Colors.transparent,
-      builder: (context) {
+      builder: (sheetContext) {
         return Container(
           padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
@@ -86,16 +89,26 @@ class _LikesScreenState extends State<LikesScreen> {
               // Option 1: Watch Ad
               ElevatedButton(
                 onPressed: () {
-                  Navigator.pop(context);
-                  final tier = context.read<SubscriptionProvider>().currentTier;
+                  Navigator.pop(sheetContext);
+                  final tier = outerContext.read<SubscriptionProvider>().currentTier;
                   AdService().showRewardedAdForSeeLikes(
                     tier: tier,
+                    onAdUnavailable: () {
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(outerContext).showSnackBar(
+                        const SnackBar(
+                          content: Text('Reklam şu an yüklenemedi, lütfen biraz sonra tekrar dene.'),
+                          backgroundColor: AppColors.error,
+                          behavior: SnackBarBehavior.floating,
+                        ),
+                      );
+                    },
                     onReward: () {
                       if (mounted) {
                         setState(() {
                           _unlockedLikeUserIds.add(user.uid);
                         });
-                        ScaffoldMessenger.of(context).showSnackBar(
+                        ScaffoldMessenger.of(outerContext).showSnackBar(
                           const SnackBar(
                             content: Text('🎉 Beğeni Kartı Açıldı!'),
                             backgroundColor: AppColors.success,
@@ -133,9 +146,9 @@ class _LikesScreenState extends State<LikesScreen> {
               // Option 2: Subscription Upgrade
               ElevatedButton(
                 onPressed: () {
-                  Navigator.pop(context);
+                  Navigator.pop(sheetContext);
                   Navigator.push(
-                    context,
+                    outerContext,
                     MaterialPageRoute(builder: (_) => const PremiumOfferScreen()),
                   );
                 },
@@ -183,6 +196,37 @@ class _LikesScreenState extends State<LikesScreen> {
         context.read<BadgeProvider>().markLikesAsViewed();
       }
     });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openMatchChat(UserProfile user) async {
+    HapticFeedback.lightImpact();
+    try {
+      final chatId = await ChatService().startChat(user.uid);
+      if (!mounted) return;
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ChatDetailScreen(
+            chatId: chatId,
+            otherUserId: user.uid,
+            otherUserName: user.name,
+            otherUserAvatar: user.imageUrl,
+          ),
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Sohbet başlatılamadı.')),
+        );
+      }
+    }
   }
 
   @override
@@ -237,9 +281,9 @@ class _LikesScreenState extends State<LikesScreen> {
                         ),
                         Consumer<UserProvider>(
                           builder: (context, userProvider, _) {
-                            final isPremium = userProvider.currentUser?.isPremium ?? false;
+                            final canSeeAllLikes = userProvider.currentUser?.hasUnlockedLikes ?? false;
                             
-                            if (!isPremium) {
+                            if (!canSeeAllLikes) {
                               return SliverMainAxisGroup(
                                 slivers: [
                                   SliverToBoxAdapter(
@@ -297,7 +341,7 @@ class _LikesScreenState extends State<LikesScreen> {
                             return SliverMainAxisGroup(
                               slivers: [
                                 SliverToBoxAdapter(
-                                  child: _buildSearchAndFilter(isPremium),
+                                  child: _buildSearchAndFilter(canSeeAllLikes),
                                 ),
                                 SliverPadding(
                                   padding: const EdgeInsets.all(20),
@@ -529,38 +573,41 @@ class _LikesScreenState extends State<LikesScreen> {
             itemCount: matches.length,
             itemBuilder: (context, index) {
               final user = matches[index];
-              return Padding(
-                padding: const EdgeInsets.only(right: 16, bottom: 8),
-                child: Column(
-                  children: [
-                    Container(
-                      decoration: BoxDecoration(
-                        color: cardBg,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: borderColor, width: 1.0),
-                        boxShadow: [AppColors.neoShadowSmall],
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(13),
-                        child: CachedNetworkImage(
-                          imageUrl: user.imageUrl,
-                          width: 80,
-                          height: 100,
-                          fit: BoxFit.cover,
-                          placeholder: (context, url) => Container(color: isDark ? Colors.black26 : Colors.black12),
+              return GestureDetector(
+                onTap: () => _openMatchChat(user),
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 16, bottom: 8),
+                  child: Column(
+                    children: [
+                      Container(
+                        decoration: BoxDecoration(
+                          color: cardBg,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: borderColor, width: 1.0),
+                          boxShadow: isDark ? [] : [AppColors.neoShadowSmall],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(13),
+                          child: CachedNetworkImage(
+                            imageUrl: user.imageUrl,
+                            width: 80,
+                            height: 100,
+                            fit: BoxFit.cover,
+                            placeholder: (context, url) => Container(color: isDark ? Colors.black26 : Colors.black12),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      user.name.toUpperCase(),
-                      style: GoogleFonts.outfit(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w900,
-                        color: textColor,
+                      const SizedBox(height: 8),
+                      Text(
+                        user.name.toUpperCase(),
+                        style: GoogleFonts.outfit(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                          color: textColor,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               );
             },
@@ -914,7 +961,7 @@ class _UnlockedLikeCard extends StatelessWidget {
               if (isSuperLike)
                 Positioned(
                   top: 8,
-                  right: 8,
+                  left: 8,
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
@@ -1001,7 +1048,7 @@ class _UnlockedLikeCard extends StatelessWidget {
                                     color: AppColors.red,
                                     borderRadius: BorderRadius.circular(10),
                                     border: Border.all(color: borderColor, width: 1.0),
-                                    boxShadow: [AppColors.neoShadowSmall],
+                                    boxShadow: isDark ? [] : [AppColors.neoShadowSmall],
                                   ),
                                   child: const Icon(Icons.close_rounded, color: Colors.white, size: 22),
                                 ),
@@ -1017,13 +1064,41 @@ class _UnlockedLikeCard extends StatelessWidget {
                                     color: AppColors.primary,
                                     borderRadius: BorderRadius.circular(10),
                                     border: Border.all(color: borderColor, width: 1.0),
-                                    boxShadow: [AppColors.neoShadowSmall],
+                                    boxShadow: isDark ? [] : [AppColors.neoShadowSmall],
                                   ),
                                   child: const Icon(Icons.favorite_rounded, color: Colors.white, size: 22),
                                 ),
                               ),
                             ),
                           ],
+                        ),
+                      ] else ...[
+                        const SizedBox(height: 10),
+                        GestureDetector(
+                          onTap: () => _openMatchMessage(context),
+                          child: Container(
+                            width: double.infinity,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: AppColors.primary,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Icon(Icons.chat_bubble_rounded, color: Colors.white, size: 14),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'MESAJ AT',
+                                  style: GoogleFonts.outfit(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w900,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ],
                     ],
@@ -1104,23 +1179,49 @@ class _UnlockedLikeCard extends StatelessWidget {
     );
   }
 
+  Future<void> _openMatchMessage(BuildContext context) async {
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final chatId = await ChatService().startChat(user.uid);
+      navigator.push(
+        MaterialPageRoute(
+          builder: (_) => ChatDetailScreen(
+            chatId: chatId,
+            otherUserId: user.uid,
+            otherUserName: user.name,
+            otherUserAvatar: user.imageUrl,
+          ),
+        ),
+      );
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(content: Text('Sohbet başlatılamadı.')));
+    }
+  }
+
   void _showProfileDetail(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sheetBg = isDark ? AppColors.cardDark : Colors.white;
+    final sheetText = isDark ? Colors.white : Colors.black;
+    final sheetSubText = isDark ? Colors.white70 : Colors.black.withValues(alpha: 0.6);
+    final sheetBorder = isDark ? Colors.white12 : const Color(0xFFEEEEEE);
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => DraggableScrollableSheet(
+      builder: (sheetCtx) => DraggableScrollableSheet(
         initialChildSize: 0.85,
         maxChildSize: 0.95,
         minChildSize: 0.5,
-        builder: (context, scrollController) => Container(
+        builder: (sheetCtx, scrollController) => Container(
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: sheetBg,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
             border: Border(
-              top: BorderSide(color: Color(0xFFEEEEEE), width: 1.0),
-              left: BorderSide(color: Color(0xFFEEEEEE), width: 1.0),
-              right: BorderSide(color: Color(0xFFEEEEEE), width: 1.0),
+              top: BorderSide(color: sheetBorder, width: 1.0),
+              left: BorderSide(color: sheetBorder, width: 1.0),
+              right: BorderSide(color: sheetBorder, width: 1.0),
             ),
           ),
           child: SingleChildScrollView(
@@ -1133,7 +1234,7 @@ class _UnlockedLikeCard extends StatelessWidget {
                   width: 40,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.3),
+                    color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.3),
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -1143,8 +1244,8 @@ class _UnlockedLikeCard extends StatelessWidget {
                   margin: const EdgeInsets.symmetric(horizontal: 16),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: Color(0xFFEEEEEE), width: 1.0),
-                    boxShadow: [AppColors.neoShadowSmall],
+                    border: Border.all(color: sheetBorder, width: 1.0),
+                    boxShadow: isDark ? [] : [AppColors.neoShadowSmall],
                   ),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(17),
@@ -1202,7 +1303,7 @@ class _UnlockedLikeCard extends StatelessWidget {
                           style: GoogleFonts.outfit(
                             fontSize: 16,
                             fontWeight: FontWeight.w900,
-                            color: Colors.black,
+                            color: sheetText,
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -1210,7 +1311,7 @@ class _UnlockedLikeCard extends StatelessWidget {
                           user.bio!,
                           style: GoogleFonts.outfit(
                             fontSize: 14,
-                            color: Colors.black.withValues(alpha: 0.6),
+                            color: sheetSubText,
                             fontWeight: FontWeight.w600,
                             height: 1.5,
                           ),

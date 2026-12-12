@@ -14,8 +14,6 @@ import 'package:provider/provider.dart';
 import '../../core/providers/connectivity_provider.dart';
 import '../../core/providers/badge_provider.dart';
 import '../../core/providers/system_config_provider.dart';
-import 'package:just_audio/just_audio.dart';
-import '../../core/utils/log_service.dart';
 import '../../core/widgets/offline_banner.dart';
 
 import '../../core/services/pin_lock_service.dart';
@@ -29,13 +27,41 @@ class MainScaffold extends StatefulWidget {
     scaffoldKey.currentState?._onTabTapped(index);
   }
 
+  static void navigateToTabByName(BuildContext context, String tabName) {
+    final state = scaffoldKey.currentState ?? context.findAncestorStateOfType<_MainScaffoldState>();
+    if (state == null) return;
+    final isMapEnabled = context.read<SystemConfigProvider>().isMapEnabled;
+    int targetIndex = 0;
+    switch (tabName.toLowerCase()) {
+      case 'discover':
+        targetIndex = 0;
+        break;
+      case 'map':
+        targetIndex = isMapEnabled ? 1 : 0;
+        break;
+      case 'likes':
+        targetIndex = isMapEnabled ? 2 : 1;
+        break;
+      case 'chats':
+        targetIndex = isMapEnabled ? 3 : 2;
+        break;
+      case 'profile':
+        targetIndex = isMapEnabled ? 4 : 3;
+        break;
+    }
+    state._onTabTapped(targetIndex);
+  }
+
   @override
   State<MainScaffold> createState() => _MainScaffoldState();
 }
 
 class _MainScaffoldState extends State<MainScaffold> with WidgetsBindingObserver {
   int _currentIndex = 0;
+  final Set<int> _visitedIndices = {0};
   bool _isLocked = false;
+  DateTime? _pausedAt;
+  static const Duration _backgroundRelockThreshold = Duration(seconds: 15);
 
   @override
   void initState() {
@@ -53,14 +79,20 @@ class _MainScaffoldState extends State<MainScaffold> with WidgetsBindingObserver
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      _checkPinLock();
+    if (state == AppLifecycleState.paused) {
+      _pausedAt = DateTime.now();
+    } else if (state == AppLifecycleState.resumed) {
+      final pausedDuration = _pausedAt == null ? Duration.zero : DateTime.now().difference(_pausedAt!);
+      _pausedAt = null;
+      if (pausedDuration >= _backgroundRelockThreshold) {
+        _checkPinLock();
+      }
     }
   }
 
   Future<void> _checkPinLock() async {
     final enabled = await PinLockService().isPinLockEnabled();
-    if (enabled && mounted) {
+    if (enabled && mounted && !_isLocked) {
       setState(() => _isLocked = true);
     }
   }
@@ -115,6 +147,7 @@ class _MainScaffoldState extends State<MainScaffold> with WidgetsBindingObserver
     HapticFeedback.selectionClick();
     setState(() {
       _currentIndex = index;
+      _visitedIndices.add(index);
     });
 
     final configProvider = context.read<SystemConfigProvider>();
@@ -129,14 +162,6 @@ class _MainScaffoldState extends State<MainScaffold> with WidgetsBindingObserver
 
   @override
   Widget build(BuildContext context) {
-    if (_isLocked) {
-      return PinLockScreen(
-        onUnlocked: () {
-          if (mounted) setState(() => _isLocked = false);
-        },
-      );
-    }
-
     final connectivityProvider = context.watch<ConnectivityProvider>();
     final configProvider = context.watch<SystemConfigProvider>();
     final isMapEnabled = configProvider.isMapEnabled;
@@ -150,25 +175,41 @@ class _MainScaffoldState extends State<MainScaffold> with WidgetsBindingObserver
       _currentIndex = 0;
     }
 
+    final lazyChildren = List<Widget>.generate(
+      screens.length,
+      (i) => _visitedIndices.contains(i) ? screens[i] : const SizedBox.shrink(),
+    );
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
-      child: Scaffold(
-        key: MainScaffold.scaffoldKey,
-        backgroundColor: theme.scaffoldBackgroundColor,
-        extendBody: false, // İçeriğin tab bar altında kalmasını engelle
-        body: Column(
-          children: [
-            if (!connectivityProvider.isConnected)
-              const OfflineBanner(),
-            Expanded(
-              child: IndexedStack(
-                index: _currentIndex,
-                children: screens,
+      child: Stack(
+        children: [
+          Scaffold(
+            backgroundColor: theme.scaffoldBackgroundColor,
+            extendBody: false, // İçeriğin tab bar altında kalmasını engelle
+            body: Column(
+              children: [
+                if (!connectivityProvider.isConnected)
+                  const OfflineBanner(),
+                Expanded(
+                  child: IndexedStack(
+                    index: _currentIndex,
+                    children: lazyChildren,
+                  ),
+                ),
+              ],
+            ),
+            bottomNavigationBar: _buildBottomNav(navItems, isDark),
+          ),
+          if (_isLocked)
+            Positioned.fill(
+              child: PinLockScreen(
+                onUnlocked: () {
+                  if (mounted) setState(() => _isLocked = false);
+                },
               ),
             ),
-          ],
-        ),
-        bottomNavigationBar: _buildBottomNav(navItems, isDark),
+        ],
       ),
     );
   }
@@ -240,13 +281,18 @@ class _MainScaffoldState extends State<MainScaffold> with WidgetsBindingObserver
             Stack(
               clipBehavior: Clip.none,
               children: [
-                AnimatedSwitcher(
+                AnimatedScale(
+                  scale: isSelected ? 1.12 : 1.0,
                   duration: const Duration(milliseconds: 200),
-                  child: Icon(
-                    isSelected ? item.activeIcon : item.icon,
-                    key: ValueKey('${item.label}_$isSelected'),
-                    size: 26,
-                    color: isSelected ? activeColor : inactiveColor,
+                  curve: Curves.easeOutBack,
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 200),
+                    child: Icon(
+                      isSelected ? item.activeIcon : item.icon,
+                      key: ValueKey('${item.label}_$isSelected'),
+                      size: 26,
+                      color: isSelected ? activeColor : inactiveColor,
+                    ),
                   ),
                 ),
                 if (badgeCount > 0)

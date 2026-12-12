@@ -114,7 +114,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
       if (userProvider.currentUser != null) {
         Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (context) => const MainScaffold()),
+          MaterialPageRoute(builder: (context) => MainScaffold(key: MainScaffold.scaffoldKey)),
           (route) => false,
         );
       } else {

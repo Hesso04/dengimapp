@@ -15,7 +15,7 @@ class FilterSettings {
   String? relationshipGoal;
 
   FilterSettings({
-    this.ageRange = const RangeValues(18, 99),
+    this.ageRange = const RangeValues(18, 80),
     this.gender = 'all',
     this.distance = 100,
     this.location = 'Türkiye',

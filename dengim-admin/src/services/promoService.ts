@@ -3,12 +3,14 @@ import { PromoCode } from "@/types";
 import {
     collection,
     doc,
+    getDoc,
     getDocs,
     setDoc,
     updateDoc,
     deleteDoc,
     query,
     orderBy,
+    limit,
     Timestamp,
     serverTimestamp,
 } from "firebase/firestore";
@@ -18,10 +20,7 @@ export class PromoService {
 
     static async getPromoCodes(): Promise<PromoCode[]> {
         try {
-            const q = query(
-                collection(db, this.COLLECTION),
-                orderBy("createdAt", "desc")
-            );
+            const q = query(collection(db, this.COLLECTION), orderBy("createdAt", "desc"), limit(100));
             const snapshot = await getDocs(q);
 
             return snapshot.docs.map((docSnap) => {
@@ -50,15 +49,29 @@ export class PromoService {
         creditAmount: number;
         maxUses: number;
         expiresAt?: string;
-    }): Promise<boolean> {
+    }): Promise<{ ok: boolean; error?: string }> {
         try {
-            const codeId = data.code.trim().toUpperCase();
+            const codeId = data.code.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+            if (!codeId || codeId.length < 3) {
+                return { ok: false, error: "Kod en az 3 geçerli karakter (A-Z, 0-9, -, _) içermelidir." };
+            }
+
             const promoRef = doc(db, this.COLLECTION, codeId);
+            const existing = await getDoc(promoRef);
+            if (existing.exists()) {
+                return { ok: false, error: `"${codeId}" promosyon kodu zaten mevcut.` };
+            }
+
+            const creditAmount = Number(data.creditAmount);
+            const maxUses = Number(data.maxUses);
+            if (!Number.isFinite(creditAmount) || creditAmount <= 0 || !Number.isFinite(maxUses) || maxUses <= 0) {
+                return { ok: false, error: "Kredi ve kullanım limiti 0'dan büyük olmalıdır." };
+            }
 
             const payload: Record<string, unknown> = {
                 code: codeId,
-                creditAmount: Number(data.creditAmount),
-                maxUses: Number(data.maxUses),
+                creditAmount,
+                maxUses,
                 usedCount: 0,
                 usedBy: [],
                 isActive: true,
@@ -70,10 +83,10 @@ export class PromoService {
             }
 
             await setDoc(promoRef, payload);
-            return true;
+            return { ok: true };
         } catch (error) {
             console.error("Promo kodu oluşturulurken hata:", error);
-            return false;
+            return { ok: false, error: "Promo kodu oluşturulamadı." };
         }
     }
 

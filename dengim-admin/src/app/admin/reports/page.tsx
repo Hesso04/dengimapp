@@ -95,8 +95,12 @@ export default function ReportsPage() {
         if (!confirm(`${report.reportedUserName} kullanıcısını ${banDuration === -1 ? 'KALICI' : banDuration + ' gün'} banlamak istediğinize emin misiniz?`)) return;
 
         try {
-            await UserService.updateUserStatus(report.reportedUserId, 'ban');
-            const resolution = `Kullanıcı ${banDuration === -1 ? 'kalıcı olarak' : banDuration + ' gün'} banlandı. Neden: ${banReason || report.reason}`;
+            const finalReason = banReason.trim() || getReasonDisplayName(report.reason);
+            await UserService.updateUserStatus(report.reportedUserId, 'ban', {
+                banDays: banDuration,
+                reason: finalReason,
+            });
+            const resolution = `Kullanıcı ${banDuration === -1 ? 'kalıcı olarak' : banDuration + ' gün'} banlandı. Neden: ${finalReason}`;
             await ReportService.updateReportStatus(report.id, 'action_taken', resolution, report.collection);
             setReports(prev => prev.filter((r) => r.id !== report.id));
             setShowBanModal(false);
@@ -111,10 +115,10 @@ export default function ReportsPage() {
 
     const handleWarnUser = async (report: Report) => {
         try {
-            // Uyarı veren kullanıcıyı güncelle
+            const { increment } = await import('firebase/firestore');
             await UserService.updateUser(report.reportedUserId, {
-                reportCount: (report as any).reportCount ? (report as any).reportCount + 1 : 1
-            } as any);
+                reportCount: increment(1),
+            });
             const resolution = `Kullanıcıya uyarı verildi. Not: ${actionNote || 'Topluluk kurallarına aykırı davranış'}`;
             await ReportService.updateReportStatus(report.id, 'action_taken', resolution, report.collection);
             setReports(prev => prev.filter(r => r.id !== report.id));

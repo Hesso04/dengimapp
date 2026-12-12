@@ -4,6 +4,7 @@ import '../models/chat_models.dart';
 import '../../auth/models/user_profile.dart'; // UserProfile için
 import '../../../core/utils/log_service.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../../core/services/block_service.dart';
 import '../../../core/services/cloudinary_service.dart';
 import '../../../core/services/notification_service.dart';
 
@@ -232,6 +233,9 @@ class ChatService {
       'lastMessage': lastMessagePreview,
       'lastMessageTime': timestamp,
       'lastMessageSenderId': user.uid,
+      'deletedFor': isGroup
+          ? FieldValue.arrayRemove(memberIds)
+          : FieldValue.arrayRemove([user.uid, receiverId]),
     };
 
     if (incrementUnread) {
@@ -338,15 +342,10 @@ class ChatService {
 
     try {
       // 1. Sohbet belgesindeki okunmamış sayısını sıfırla
-      // unreadCount canonical, unreadCounts eski kodla geriye uyumluluk için tutuluyor.
-      final updates = <String, dynamic>{
-        'unreadCount.$user.uid': 0,
-        'unreadCounts.$user.uid': 0,
-      };
-      await _firestore
-          .collection('conversations')
-          .doc(chatId)
-          .set(updates, SetOptions(merge: true));
+      await _firestore.collection('conversations').doc(chatId).update({
+        'unreadCount.${user.uid}': 0,
+        'unreadCounts.${user.uid}': 0,
+      });
 
       // 2. Karşı tarafın gönderdiği okunmamış mesajları güncelle.
       //    Sadece gerekli alanları update et; tüm belgeyi çekme.
@@ -419,20 +418,9 @@ class ChatService {
     }
   }
 
-  /// Kullanıcıyı Engelle (Chat'ten)
+  /// Kullanıcıyı Engelle (Merkezi BlockService üzerinden)
   Future<void> blockUser(String blockedUserId) async {
-    final user = currentUser;
-    if (user == null) return;
-
-    try {
-      await _firestore.collection('users').doc(user.uid).update({
-        'blockedUsers': FieldValue.arrayUnion([blockedUserId]),
-      });
-      LogService.i("User blocked: $blockedUserId");
-    } catch (e) {
-      LogService.e("Block user error", e);
-      rethrow;
-    }
+    await BlockService().blockUser(blockedUserId);
   }
 
   /// Mesaja tepki ekle/güncelle (Instagram DM like)
@@ -647,10 +635,10 @@ class ChatService {
 
       final batch = _firestore.batch();
       for (var doc in conversations.docs) {
-        batch.set(doc.reference, {
+        batch.update(doc.reference, {
           'unreadCount.${user.uid}': 0,
           'unreadCounts.${user.uid}': 0,
-        }, SetOptions(merge: true));
+        });
       }
       await batch.commit();
     } catch (e) {

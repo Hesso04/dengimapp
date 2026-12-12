@@ -9,7 +9,8 @@ import {
     limit,
     getCountFromServer,
     updateDoc,
-    Timestamp
+    arrayUnion,
+    Timestamp,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 
@@ -17,7 +18,7 @@ export interface TicketMessage {
     id: string;
     senderId: string;
     senderName: string;
-    senderType: 'admin' | 'user';
+    senderType: "admin" | "user";
     content: string;
     createdAt: any;
 }
@@ -29,42 +30,54 @@ export interface SupportTicket {
     userEmail: string;
     subject: string;
     category: string;
-    status: 'open' | 'in_progress' | 'resolved' | 'closed';
+    status: "open" | "in_progress" | "resolved" | "closed";
     messages: TicketMessage[];
     createdAt: any;
     updatedAt: any;
 }
 
 export const SupportService = {
-    // Açık destek taleplerini getir
-    getTickets: async (status: string = 'open') => {
+    getTickets: async (status: string = "all") => {
         try {
-            const q = query(
-                collection(db, "support_tickets"),
-                where("status", "==", status),
-                orderBy("createdAt", "desc"),
-                limit(50)
-            );
+            const baseColl = collection(db, "support_tickets");
+            const q =
+                status === "all"
+                    ? query(baseColl, orderBy("createdAt", "desc"), limit(50))
+                    : query(baseColl, where("status", "==", status), orderBy("createdAt", "desc"), limit(50));
             const snapshot = await getDocs(q);
-            return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            return snapshot.docs.map((d) => ({ id: d.id, ...d.data() })) as SupportTicket[];
         } catch (error) {
             console.error("Fetch tickets error:", error);
-            return [];
+            // Fallback without composite index if needed
+            try {
+                const snap = await getDocs(query(collection(db, "support_tickets"), limit(50)));
+                const items = snap.docs.map((d) => ({ id: d.id, ...d.data() })) as SupportTicket[];
+                return status === "all" ? items : items.filter((t) => t.status === status);
+            } catch {
+                return [];
+            }
         }
     },
 
-    // Bekleyen talep sayısını getir
-    getPendingCount: async () => {
+    getTicketCounts: async () => {
         try {
-            const q = query(collection(db, "support_tickets"), where("status", "==", "open"));
-            const snapshot = await getCountFromServer(q);
-            return snapshot.data().count;
-        } catch (e) {
-            return 0;
+            const coll = collection(db, "support_tickets");
+            const [openSnap, progSnap, resolvedSnap] = await Promise.allSettled([
+                getCountFromServer(query(coll, where("status", "==", "open"))),
+                getCountFromServer(query(coll, where("status", "==", "in_progress"))),
+                getCountFromServer(query(coll, where("status", "==", "resolved"))),
+            ]);
+            const c = (r: PromiseSettledResult<any>) => (r.status === "fulfilled" ? r.value.data().count : 0);
+            return {
+                open: c(openSnap),
+                inProgress: c(progSnap),
+                resolved: c(resolvedSnap),
+            };
+        } catch {
+            return { open: 0, inProgress: 0, resolved: 0 };
         }
     },
 
-    // Bilet detaylarını getir
     getTicketById: async (id: string): Promise<SupportTicket | null> => {
         try {
             const docSnap = await getDoc(doc(db, "support_tickets", id));
@@ -78,25 +91,19 @@ export const SupportService = {
         }
     },
 
-    // Mesaj ekle (Yanıtla)
-    addMessage: async (ticketId: string, message: Omit<TicketMessage, 'id' | 'createdAt'>) => {
+    addMessage: async (ticketId: string, message: Omit<TicketMessage, "id" | "createdAt">) => {
         try {
             const ticketRef = doc(db, "support_tickets", ticketId);
-            const ticketDoc = await getDoc(ticketRef);
-            if (!ticketDoc.exists()) return false;
-
-            const data = ticketDoc.data();
-            const messages = data.messages || [];
-            messages.push({
+            const newMessage: TicketMessage = {
                 ...message,
-                id: Math.random().toString(36).substring(7),
-                createdAt: Timestamp.now()
-            });
+                id: Math.random().toString(36).substring(2, 10),
+                createdAt: Timestamp.now(),
+            };
 
             await updateDoc(ticketRef, {
-                messages,
+                messages: arrayUnion(newMessage),
                 updatedAt: Timestamp.now(),
-                status: message.senderType === 'admin' ? 'in_progress' : 'open'
+                status: message.senderType === "admin" ? "in_progress" : "open",
             });
             return true;
         } catch (error) {
@@ -105,17 +112,16 @@ export const SupportService = {
         }
     },
 
-    // Bilet durumunu güncelle
     updateStatus: async (id: string, status: string) => {
         try {
             await updateDoc(doc(db, "support_tickets", id), {
                 status,
-                updatedAt: Timestamp.now()
+                updatedAt: Timestamp.now(),
             });
             return true;
         } catch (error) {
             console.error("Update status error:", error);
             return false;
         }
-    }
+    },
 };

@@ -17,6 +17,12 @@ class NearbyUserAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardColor = isDark ? AppColors.cardDark : Colors.white;
+    final textColor = isDark ? Colors.white : Colors.black;
+    final subColor = isDark ? Colors.white60 : Colors.black54;
+    final borderColor = isDark ? Colors.white12 : const Color(0xFFEEEEEE);
+
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -26,10 +32,10 @@ class NearbyUserAvatar extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(2),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: cardColor,
                 shape: BoxShape.circle,
-                border: Border.all(color: Color(0xFFEEEEEE), width: 1.0),
-                boxShadow: [AppColors.neoShadowSmall],
+                border: Border.all(color: borderColor, width: 1.0),
+                boxShadow: isDark ? [] : [AppColors.neoShadowSmall],
               ),
               child: ClipOval(
                 child: CachedNetworkImage(
@@ -37,8 +43,8 @@ class NearbyUserAvatar extends StatelessWidget {
                   width: 56,
                   height: 56,
                   fit: BoxFit.cover,
-                  placeholder: (context, url) => Container(color: Colors.black12),
-                  errorWidget: (context, url, error) => const Icon(Icons.person, color: Colors.black),
+                  placeholder: (context, url) => Container(color: isDark ? Colors.white10 : Colors.black12),
+                  errorWidget: (context, url, error) => Icon(Icons.person, color: textColor),
                 ),
               ),
             ),
@@ -48,14 +54,14 @@ class NearbyUserAvatar extends StatelessWidget {
               style: GoogleFonts.outfit(
                 fontSize: 10,
                 fontWeight: FontWeight.w900,
-                color: Colors.black,
+                color: textColor,
               ),
             ),
             Text(
               '${user.distance.toStringAsFixed(1)} KM'.toUpperCase(),
               style: GoogleFonts.outfit(
                 fontSize: 9,
-                color: Colors.black54,
+                color: subColor,
                 fontWeight: FontWeight.w800,
               ),
             ),
@@ -66,7 +72,7 @@ class NearbyUserAvatar extends StatelessWidget {
   }
 }
 
-/// Yakındaki kullanıcılar yatay listesi (Neo-Brutalism)
+/// Yakındaki kullanıcılar yatay listesi
 class NearbyUsersList extends StatelessWidget {
   final List<NearbyUser> users;
   final Function(NearbyUser) onUserTap;
@@ -79,15 +85,20 @@ class NearbyUsersList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardColor = isDark ? AppColors.cardDark : Colors.white;
+    final textColor = isDark ? Colors.white : Colors.black;
+    final borderColor = isDark ? Colors.white12 : const Color(0xFFEEEEEE);
+
     return Container(
       padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+      decoration: BoxDecoration(
+        color: cardColor,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
         border: Border(
-          top: BorderSide(color: Color(0xFFEEEEEE), width: 1.0),
-          left: BorderSide(color: Color(0xFFEEEEEE), width: 1.0),
-          right: BorderSide(color: Color(0xFFEEEEEE), width: 1.0),
+          top: BorderSide(color: borderColor, width: 1.0),
+          left: BorderSide(color: borderColor, width: 1.0),
+          right: BorderSide(color: borderColor, width: 1.0),
         ),
       ),
       child: SafeArea(
@@ -103,7 +114,7 @@ class NearbyUsersList extends StatelessWidget {
                 height: 4,
                 margin: const EdgeInsets.only(bottom: 20),
                 decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.2),
+                  color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.2),
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -118,7 +129,7 @@ class NearbyUsersList extends StatelessWidget {
                     fontSize: 14,
                     fontWeight: FontWeight.w900,
                     letterSpacing: 2.0,
-                    color: Colors.black,
+                    color: textColor,
                   ),
                 ),
                 Container(
@@ -126,8 +137,8 @@ class NearbyUsersList extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: AppColors.primary,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Color(0xFFEEEEEE), width: 1.0),
-                    boxShadow: [AppColors.neoShadowSmall],
+                    border: Border.all(color: borderColor, width: 1.0),
+                    boxShadow: isDark ? [] : [AppColors.neoShadowSmall],
                   ),
                   child: Text(
                     '${users.length} KİŞİ',

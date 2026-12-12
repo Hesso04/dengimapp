@@ -4,11 +4,12 @@ import {
     getDoc,
     doc,
     updateDoc,
+    addDoc,
     query,
-    orderBy,
     limit,
     where,
-    Timestamp
+    Timestamp,
+    serverTimestamp,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { VerificationRequest } from "@/types";
@@ -17,15 +18,9 @@ const COLLECTION = "verification_requests";
 const USERS_COLLECTION = "users";
 
 export const VerificationService = {
-    // Bekleyen doğrulama isteklerini getir
     getPendingRequests: async (limitCount: number = 50) => {
         try {
-            const q = query(
-                collection(db, COLLECTION),
-                where("status", "==", "pending"),
-                limit(200)
-            );
-
+            const q = query(collection(db, COLLECTION), where("status", "==", "pending"), limit(200));
             const snapshot = await getDocs(q);
 
             const requests: VerificationRequest[] = await Promise.all(
@@ -37,7 +32,8 @@ export const VerificationService = {
                         const userDoc = await getDoc(doc(db, USERS_COLLECTION, data.userId));
                         if (userDoc.exists()) {
                             const userData = userDoc.data();
-                            userProfilePhoto = userData.photos?.[0] || userData.imageUrl || "";
+                            userProfilePhoto =
+                                userData.photoUrls?.[0] || userData.photos?.[0] || userData.imageUrl || "";
                             userName = userData.name || "Bilinmeyen Kullanıcı";
                         }
                     } catch (err) {
@@ -61,46 +57,46 @@ export const VerificationService = {
         }
     },
 
-    // İsteği onayla
     approveRequest: async (requestId: string, userId: string) => {
-        try {
-            // 1. İstek durumunu güncelle
-            const requestRef = doc(db, COLLECTION, requestId);
-            await updateDoc(requestRef, {
-                status: 'approved',
-                resolvedAt: Timestamp.now(),
-            });
+        const requestRef = doc(db, COLLECTION, requestId);
+        await updateDoc(requestRef, {
+            status: "approved",
+            resolvedAt: Timestamp.now(),
+        });
 
-            // 2. Kullanıcıyı doğrulanmış olarak işaretle
-            const userRef = doc(db, USERS_COLLECTION, userId);
-            await updateDoc(userRef, {
-                isVerified: true,
-                updatedAt: Timestamp.now(),
-            });
+        const userRef = doc(db, USERS_COLLECTION, userId);
+        await updateDoc(userRef, {
+            isVerified: true,
+            updatedAt: Timestamp.now(),
+        });
 
-            return true;
-        } catch (error) {
-            console.error("Error approving verification:", error);
-            throw error;
-        }
+        await addDoc(collection(db, USERS_COLLECTION, userId, "notifications"), {
+            title: "Mavi Tik Onaylandı! ✅",
+            body: "Tebrikler! Profil doğrulamanız onaylandı ve Mavi Tik rozetiniz eklendi.",
+            type: "system",
+            createdAt: serverTimestamp(),
+            isRead: false,
+        }).catch(() => {});
+
+        return true;
     },
 
-    // İsteği reddet
     rejectRequest: async (requestId: string, userId: string, reason: string) => {
-        try {
-            const requestRef = doc(db, COLLECTION, requestId);
-            await updateDoc(requestRef, {
-                status: 'rejected',
-                rejectionReason: reason,
-                resolvedAt: Timestamp.now(),
-            });
+        const requestRef = doc(db, COLLECTION, requestId);
+        await updateDoc(requestRef, {
+            status: "rejected",
+            rejectionReason: reason,
+            resolvedAt: Timestamp.now(),
+        });
 
-            // Note: We don't necessarily update the user if rejected, 
-            // but we could mark a 'verificationStatus' if we had one.
-            return true;
-        } catch (error) {
-            console.error("Error rejecting verification:", error);
-            throw error;
-        }
-    }
+        await addDoc(collection(db, USERS_COLLECTION, userId, "notifications"), {
+            title: "Doğrulama Talebi Reddedildi",
+            body: `Profil doğrulama talebiniz şu nedenle reddedildi: ${reason}`,
+            type: "system",
+            createdAt: serverTimestamp(),
+            isRead: false,
+        }).catch(() => {});
+
+        return true;
+    },
 };

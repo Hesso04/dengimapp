@@ -71,8 +71,9 @@ export default function PremiumPage() {
 
     const handleUpdateUserTier = async () => {
         if (!editUser) return;
+        const days = Math.max(1, parseInt(editDays, 10) || 30);
         try {
-            await PremiumService.updateUserTier(editUser.id, editTier, parseInt(editDays));
+            await PremiumService.updateUserTier(editUser.id, editTier, days);
             alert(`✅ ${editUser.name} kullanıcısının tier bilgisi güncellendi.`);
             setEditUser(null);
             loadData();
@@ -83,28 +84,32 @@ export default function PremiumPage() {
 
     const handleAdjustCredits = async () => {
         if (!editUser || !editCredits) return;
+        const amount = parseInt(editCredits, 10);
+        if (isNaN(amount) || amount === 0) {
+            alert('Geçerli bir kredi miktarı giriniz.');
+            return;
+        }
         try {
-            await PremiumService.adjustUserCredits(editUser.id, parseInt(editCredits), editCreditReason || 'Manuel düzeltme');
+            await PremiumService.adjustUserCredits(editUser.id, amount, editCreditReason || 'Manuel düzeltme');
             alert(`✅ Kredi güncellendi.`);
             setEditCredits('');
             setEditCreditReason('');
+            loadData();
         } catch (error) {
             alert('❌ Kredi güncelleme başarısız.');
         }
     };
 
-    const revenueData = [
-        { date: 'Eyl 25', value: 8200 },
-        { date: 'Eki 25', value: 12500 },
-        { date: 'Kas 25', value: 18400 },
-        { date: 'Ara 25', value: 24600 },
-        { date: 'Oca 26', value: 31200 },
-        { date: 'Şub 26', value: 35800 },
+    const revenueBreakdown = [
+        { date: 'Gold Tahmini', value: Math.round((premiumStats?.goldCount || 0) * (config?.goldMonthlyPrice || 149.99)) },
+        { date: 'Platinum Tahmini', value: Math.round((premiumStats?.platinumCount || 0) * (config?.platinumMonthlyPrice || 249.99)) },
+        { date: 'Toplam MRR', value: Math.round(stats?.mrr || 0) },
     ];
 
     const updateConfig = (key: keyof PremiumConfig, value: any) => {
         if (!config) return;
-        setConfig({ ...config, [key]: value });
+        const safeValue = typeof value === 'number' && Number.isNaN(value) ? 0 : value;
+        setConfig({ ...config, [key]: safeValue });
     };
 
     return (
@@ -196,9 +201,9 @@ export default function PremiumPage() {
                                         </div>
 
                                         <Card glass>
-                                            <h3 className="text-lg font-bold text-white mb-6 px-6 pt-6">Gelir Trendi</h3>
+                                            <h3 className="text-lg font-bold text-white mb-6 px-6 pt-6">Canlı Gelir Dağılımı (Tahmini MRR)</h3>
                                             <div className="h-[250px] px-6 pb-6">
-                                                <GrowthChart data={revenueData} color="#ecb613" />
+                                                <GrowthChart data={revenueBreakdown} color="#ecb613" />
                                             </div>
                                         </Card>
                                     </div>

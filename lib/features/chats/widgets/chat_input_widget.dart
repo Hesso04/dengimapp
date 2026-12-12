@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb; // YENİ
 import 'package:flutter/material.dart';
@@ -23,6 +24,7 @@ class ChatInputWidget extends StatefulWidget {
   final String otherUserId;
   final ChatMessage? replyingTo;
   final VoidCallback onClearReply;
+  final FocusNode? inputFocusNode;
 
   const ChatInputWidget({
     super.key,
@@ -30,6 +32,7 @@ class ChatInputWidget extends StatefulWidget {
     required this.otherUserId,
     this.replyingTo,
     required this.onClearReply,
+    this.inputFocusNode,
   });
 
   @override
@@ -45,6 +48,8 @@ class _ChatInputWidgetState extends State<ChatInputWidget> {
   bool _isUploading = false;
   bool _isRecording = false;
   int _recordingDuration = 0;
+  Timer? _typingDebounceTimer;
+  bool _isTypingSent = false;
 
   @override
   void initState() {
@@ -56,10 +61,30 @@ class _ChatInputWidgetState extends State<ChatInputWidget> {
 
   @override
   void dispose() {
+    _typingDebounceTimer?.cancel();
     _typingService.stopTyping(widget.chatId);
     _messageController.dispose();
     _audioRecorder.dispose();
     super.dispose();
+  }
+
+  void _onTypingChanged(String text) {
+    _typingDebounceTimer?.cancel();
+    if (text.trim().isNotEmpty) {
+      if (!_isTypingSent) {
+        _isTypingSent = true;
+        _typingService.startTyping(widget.chatId);
+      }
+      _typingDebounceTimer = Timer(const Duration(seconds: 2), () {
+        if (_isTypingSent) {
+          _isTypingSent = false;
+          _typingService.stopTyping(widget.chatId);
+        }
+      });
+    } else if (_isTypingSent) {
+      _isTypingSent = false;
+      _typingService.stopTyping(widget.chatId);
+    }
   }
 
   void _showOutOfMessageCreditsModal() {
@@ -416,14 +441,9 @@ class _ChatInputWidgetState extends State<ChatInputWidget> {
             Expanded(
               child: TextField(
                 controller: _messageController,
+                focusNode: widget.inputFocusNode,
                 style: GoogleFonts.outfit(color: inputTextColor, fontWeight: FontWeight.w700),
-                onChanged: (text) {
-                  if (text.isNotEmpty) {
-                    _typingService.startTyping(widget.chatId);
-                  } else {
-                    _typingService.stopTyping(widget.chatId);
-                  }
-                },
+                onChanged: _onTypingChanged,
                 decoration: InputDecoration(
                   hintText: 'MESAJ YAZ...',
                   hintStyle: GoogleFonts.outfit(color: hintTextColor, fontWeight: FontWeight.w900, fontSize: 12),

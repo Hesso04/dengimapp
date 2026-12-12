@@ -1,4 +1,4 @@
-import { doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
+import { doc, getDoc, setDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 
 const SETTINGS_COLLECTION = "settings";
@@ -9,45 +9,43 @@ export interface ModerationSettings {
     aiPhotoCheck: boolean;
     autoShadowBan: boolean;
     reportThreshold: number;
+    bannedWords?: string[];
 }
+
+const DEFAULT_MODERATION: ModerationSettings = {
+    profanityFilter: true,
+    aiPhotoCheck: false,
+    autoShadowBan: true,
+    reportThreshold: 5,
+    bannedWords: ["sik", "siktir", "amk", "orospu", "piç", "whatsapp", "bahis", "kumar", "eskort"],
+};
 
 export const SettingsService = {
     getModerationSettings: async (): Promise<ModerationSettings> => {
         try {
             const docRef = doc(db, SETTINGS_COLLECTION, MODERATION_DOC);
             const snapshot = await getDoc(docRef);
-
             if (snapshot.exists()) {
-                return snapshot.data() as ModerationSettings;
+                return { ...DEFAULT_MODERATION, ...snapshot.data() } as ModerationSettings;
             }
-
-            // Default settings
-            const defaults: ModerationSettings = {
-                profanityFilter: true,
-                aiPhotoCheck: false,
-                autoShadowBan: true,
-                reportThreshold: 5
-            };
-
-            await setDoc(docRef, defaults);
-            return defaults;
+            await setDoc(docRef, DEFAULT_MODERATION);
+            return DEFAULT_MODERATION;
         } catch (error) {
             console.error("Error fetching moderation settings:", error);
-            throw error;
+            return DEFAULT_MODERATION;
         }
     },
 
     updateModerationSettings: async (settings: Partial<ModerationSettings>) => {
-        try {
-            const docRef = doc(db, SETTINGS_COLLECTION, MODERATION_DOC);
-            await updateDoc(docRef, {
+        const docRef = doc(db, SETTINGS_COLLECTION, MODERATION_DOC);
+        await setDoc(
+            docRef,
+            {
                 ...settings,
-                updatedAt: new Date()
-            });
-            return true;
-        } catch (error) {
-            console.error("Error updating moderation settings:", error);
-            throw error;
-        }
-    }
+                updatedAt: new Date(),
+            },
+            { merge: true }
+        );
+        return true;
+    },
 };
