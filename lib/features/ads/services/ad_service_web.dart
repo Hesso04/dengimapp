@@ -1,6 +1,7 @@
 // Stub file for web - AdService
 // google_mobile_ads is not supported on web (Web test simulation)
 
+import 'package:flutter/foundation.dart';
 import '../../../core/utils/log_service.dart';
 
 class AdService {
@@ -12,24 +13,57 @@ class AdService {
     LogService.i("AdService: Web platform - ads disabled.");
   }
 
-  void showRewardedAd({required String tier, required Function(int) onReward}) {
-    LogService.w("Ads simulated on web.");
-    onReward(1);
+  void showRewardedAd({
+    required String tier,
+    required Function(int) onReward,
+    VoidCallback? onAdUnavailable,
+  }) {
+    if (kDebugMode) {
+      LogService.w("Ads simulated on web (debug mode).");
+      onReward(1);
+    } else {
+      LogService.w("Rewarded ads not supported on web.");
+      onAdUnavailable?.call();
+    }
   }
 
-  void showRewardedAdForMessageCredit({required String tier, required Function() onReward}) {
-    LogService.w("Message credit ad simulated on web.");
-    onReward();
+  void showRewardedAdForMessageCredit({
+    required String tier,
+    required Function() onReward,
+    VoidCallback? onAdUnavailable,
+  }) {
+    if (kDebugMode) {
+      LogService.w("Message credit ad simulated on web (debug mode).");
+      onReward();
+    } else {
+      onAdUnavailable?.call();
+    }
   }
 
-  void showRewardedAdForSeeLikes({required String tier, required Function() onReward}) {
-    LogService.w("See likes ad simulated on web.");
-    onReward();
+  void showRewardedAdForSeeLikes({
+    required String tier,
+    required Function() onReward,
+    VoidCallback? onAdUnavailable,
+  }) {
+    if (kDebugMode) {
+      LogService.w("See likes ad simulated on web (debug mode).");
+      onReward();
+    } else {
+      onAdUnavailable?.call();
+    }
   }
 
-  void showRewardedAdForSeeVisitors({required String tier, required Function() onReward}) {
-    LogService.w("See visitors ad simulated on web.");
-    onReward();
+  void showRewardedAdForSeeVisitors({
+    required String tier,
+    required Function() onReward,
+    VoidCallback? onAdUnavailable,
+  }) {
+    if (kDebugMode) {
+      LogService.w("See visitors ad simulated on web (debug mode).");
+      onReward();
+    } else {
+      onAdUnavailable?.call();
+    }
   }
 
   void showInterstitialAd({required String tier}) {

@@ -65,11 +65,10 @@ class _AdvancedFiltersModalState extends State<AdvancedFiltersModal> {
   @override
   void initState() {
     super.initState();
-    _ageRange = RangeValues(
-      (widget.currentFilters['minAge'] ?? 18).toDouble(),
-      (widget.currentFilters['maxAge'] ?? 50).toDouble(),
-    );
-    _distance = (widget.currentFilters['maxDistance'] ?? 50).toDouble();
+    final double minAge = (widget.currentFilters['minAge'] ?? 18).toDouble().clamp(18.0, 80.0);
+    final double maxAge = (widget.currentFilters['maxAge'] ?? 50).toDouble().clamp(minAge, 80.0);
+    _ageRange = RangeValues(minAge, maxAge);
+    _distance = (widget.currentFilters['maxDistance'] ?? 50).toDouble().clamp(1.0, 500.0);
     _gender = widget.currentFilters['gender'] ?? 'all';
     _selectedInterests =
         List<String>.from(widget.currentFilters['interests'] ?? []);
@@ -81,11 +80,17 @@ class _AdvancedFiltersModalState extends State<AdvancedFiltersModal> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bgColor = isDark ? const Color(0xFF14161B) : Colors.white;
+    final cardColor = isDark ? const Color(0xFF1E212A) : Colors.white;
+    final textColor = isDark ? Colors.white : Colors.black;
+    final borderColor = isDark ? const Color(0xFF2D313E) : const Color(0xFFEEEEEE);
+
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: bgColor,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        border: Border.all(color: Color(0xFFEEEEEE), width: 1.0),
+        border: Border.all(color: borderColor, width: 1.0),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -96,7 +101,7 @@ class _AdvancedFiltersModalState extends State<AdvancedFiltersModal> {
             width: 60,
             height: 6,
             decoration: BoxDecoration(
-              color: Colors.black,
+              color: isDark ? Colors.white24 : Colors.black26,
               borderRadius: BorderRadius.circular(3),
             ),
           ),
@@ -112,7 +117,7 @@ class _AdvancedFiltersModalState extends State<AdvancedFiltersModal> {
                   style: GoogleFonts.outfit(
                     fontSize: 24,
                     fontWeight: FontWeight.w900,
-                    color: Colors.black,
+                    color: textColor,
                     letterSpacing: -1,
                   ),
                 ),
@@ -122,14 +127,13 @@ class _AdvancedFiltersModalState extends State<AdvancedFiltersModal> {
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                     decoration: BoxDecoration(
                       color: AppColors.primary,
-                      border: Border.all(color: Color(0xFFEEEEEE), width: 1.0),
                       borderRadius: BorderRadius.circular(12),
-                      boxShadow: [AppColors.neoShadowSmall],
+                      boxShadow: isDark ? [] : [AppColors.neoShadowSmall],
                     ),
                     child: Text(
                       'SIFIRLA',
                       style: GoogleFonts.outfit(
-                        color: Colors.black,
+                        color: Colors.white,
                         fontWeight: FontWeight.w900,
                         fontSize: 12,
                         letterSpacing: 1,
@@ -140,8 +144,8 @@ class _AdvancedFiltersModalState extends State<AdvancedFiltersModal> {
               ],
             ),
           ),
-
-          const Divider(color: Colors.black, height: 1, thickness: AppColors.neoBorderWidthSmallPixels),
+          const SizedBox(height: 12),
+          Divider(color: borderColor, height: 1, thickness: 1),
 
           // Content
           Expanded(
@@ -162,9 +166,9 @@ class _AdvancedFiltersModalState extends State<AdvancedFiltersModal> {
                   ),
                   SliderTheme(
                     data: SliderThemeData(
-                      thumbColor: Colors.black,
+                      thumbColor: isDark ? Colors.white : Colors.black,
                       activeTrackColor: AppColors.primary,
-                      inactiveTrackColor: Colors.grey.shade300,
+                      inactiveTrackColor: isDark ? Colors.white12 : Colors.grey.shade300,
                       trackHeight: 8,
                     ),
                     child: RangeSlider(
@@ -189,7 +193,7 @@ class _AdvancedFiltersModalState extends State<AdvancedFiltersModal> {
                       Text(
                         '${_distance.round()} KM',
                         style: GoogleFonts.outfit(
-                          color: Colors.black,
+                          color: textColor,
                           fontSize: 24,
                           fontWeight: FontWeight.w900,
                         ),
@@ -198,9 +202,9 @@ class _AdvancedFiltersModalState extends State<AdvancedFiltersModal> {
                   ),
                   SliderTheme(
                     data: SliderThemeData(
-                      thumbColor: Colors.black,
+                      thumbColor: isDark ? Colors.white : Colors.black,
                       activeTrackColor: AppColors.primary,
-                      inactiveTrackColor: Colors.grey.shade300,
+                      inactiveTrackColor: isDark ? Colors.white12 : Colors.grey.shade300,
                       trackHeight: 8,
                     ),
                     child: Slider(
@@ -256,11 +260,11 @@ class _AdvancedFiltersModalState extends State<AdvancedFiltersModal> {
                             vertical: 12,
                           ),
                           decoration: BoxDecoration(
-                            color: isSelected ? AppColors.primary : Colors.white,
+                            color: isSelected ? AppColors.primary : cardColor,
                             borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: Color(0xFFEEEEEE), width: 1.0),
+                            border: Border.all(color: isSelected ? AppColors.primary : borderColor, width: 1.0),
                             boxShadow: [
-                              if (isSelected) AppColors.neoShadowSmall,
+                              if (isSelected && !isDark) AppColors.neoShadowSmall,
                             ],
                           ),
                           child: Row(
@@ -274,14 +278,14 @@ class _AdvancedFiltersModalState extends State<AdvancedFiltersModal> {
                               Text(
                                 goal['label']!.toUpperCase(),
                                 style: GoogleFonts.outfit(
-                                  color: isSelected ? Colors.white : Colors.black,
+                                  color: isSelected ? Colors.white : textColor,
                                   fontWeight: FontWeight.w900,
                                   fontSize: 14,
                                 ),
                               ),
                               if (!widget.isPremium && goal['id'] != 'all') ...[
                                 const SizedBox(width: 6),
-                                const Icon(Icons.lock_rounded, color: Colors.black, size: 14),
+                                Icon(Icons.lock_rounded, color: isSelected ? Colors.white : textColor, size: 14),
                               ],
                             ],
                           ),
@@ -317,17 +321,17 @@ class _AdvancedFiltersModalState extends State<AdvancedFiltersModal> {
                             vertical: 10,
                           ),
                           decoration: BoxDecoration(
-                            color: isSelected ? AppColors.blue : Colors.white,
+                            color: isSelected ? AppColors.blue : cardColor,
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: Color(0xFFEEEEEE), width: 1.0),
+                            border: Border.all(color: isSelected ? AppColors.blue : borderColor, width: 1.0),
                             boxShadow: [
-                              if (isSelected) AppColors.neoShadowSmall,
+                              if (isSelected && !isDark) AppColors.neoShadowSmall,
                             ],
                           ),
                           child: Text(
                             interest.toUpperCase(),
                             style: GoogleFonts.outfit(
-                              color: isSelected ? Colors.white : Colors.black,
+                              color: isSelected ? Colors.white : textColor,
                               fontWeight: FontWeight.w900,
                               fontSize: 13,
                             ),
@@ -374,8 +378,8 @@ class _AdvancedFiltersModalState extends State<AdvancedFiltersModal> {
           Container(
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
-              color: Colors.white,
-              border: Border(top: BorderSide(color: Color(0xFFEEEEEE), width: 1.0)),
+              color: bgColor,
+              border: Border(top: BorderSide(color: borderColor, width: 1.0)),
             ),
             child: SafeArea(
               child: GestureDetector(
@@ -386,8 +390,7 @@ class _AdvancedFiltersModalState extends State<AdvancedFiltersModal> {
                   decoration: BoxDecoration(
                     color: AppColors.primary,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: Color(0xFFEEEEEE), width: 1.0),
-                    boxShadow: [AppColors.neoShadowSmall],
+                    boxShadow: isDark ? [] : [AppColors.neoShadowSmall],
                   ),
                   child: Center(
                     child: Text(
@@ -410,30 +413,32 @@ class _AdvancedFiltersModalState extends State<AdvancedFiltersModal> {
   }
 
   Widget _buildSectionHeader(String title) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Text(
       title,
       style: GoogleFonts.outfit(
         fontSize: 16,
         fontWeight: FontWeight.w900,
-        color: Colors.black,
+        color: isDark ? Colors.white : Colors.black,
         letterSpacing: 1.5,
       ),
     );
   }
 
   Widget _buildAgeChip(String age) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: isDark ? const Color(0xFF1E212A) : Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Color(0xFFEEEEEE), width: 1.0),
-        boxShadow: [AppColors.neoShadowSmall],
+        border: Border.all(color: isDark ? const Color(0xFF2D313E) : const Color(0xFFEEEEEE), width: 1.0),
+        boxShadow: isDark ? [] : [AppColors.neoShadowSmall],
       ),
       child: Text(
         age,
         style: GoogleFonts.outfit(
-          color: Colors.black,
+          color: isDark ? Colors.white : Colors.black,
           fontWeight: FontWeight.w900,
           fontSize: 20,
         ),
@@ -443,31 +448,37 @@ class _AdvancedFiltersModalState extends State<AdvancedFiltersModal> {
 
   Widget _buildGenderChip(String value, String label, IconData icon) {
     final isSelected = _gender == value;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final chipColor = isSelected ? AppColors.primary : (isDark ? const Color(0xFF1E212A) : Colors.white);
+    final fgColor = isSelected ? Colors.white : (isDark ? Colors.white : Colors.black);
     return Expanded(
       child: GestureDetector(
         onTap: () => setState(() => _gender = value),
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 16),
           decoration: BoxDecoration(
-            color: isSelected ? AppColors.primary : Colors.white,
+            color: chipColor,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Color(0xFFEEEEEE), width: 1.0),
+            border: Border.all(
+              color: isSelected ? AppColors.primary : (isDark ? const Color(0xFF2D313E) : const Color(0xFFEEEEEE)),
+              width: 1.0,
+            ),
             boxShadow: [
-              if (isSelected) AppColors.neoShadowSmall,
+              if (isSelected && !isDark) AppColors.neoShadowSmall,
             ],
           ),
           child: Column(
             children: [
               Icon(
                 icon,
-                color: Colors.black,
+                color: fgColor,
                 size: 32,
               ),
               const SizedBox(height: 8),
               Text(
                 label,
                 style: GoogleFonts.outfit(
-                  color: isSelected ? Colors.white : Colors.black,
+                  color: fgColor,
                   fontWeight: FontWeight.w900,
                   fontSize: 14,
                 ),
@@ -486,17 +497,21 @@ class _AdvancedFiltersModalState extends State<AdvancedFiltersModal> {
     Function(bool) onChanged, {
     bool isPremiumOnly = false,
   }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardColor = isDark ? const Color(0xFF1E212A) : Colors.white;
+    final textColor = isDark ? Colors.white : Colors.black;
+    final borderColor = isDark ? const Color(0xFF2D313E) : const Color(0xFFEEEEEE);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: cardColor,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Color(0xFFEEEEEE), width: 1.0),
-        boxShadow: [AppColors.neoShadowSmall],
+        border: Border.all(color: borderColor, width: 1.0),
+        boxShadow: isDark ? [] : [AppColors.neoShadowSmall],
       ),
       child: Row(
         children: [
-          Icon(icon, color: Colors.black, size: 28),
+          Icon(icon, color: textColor, size: 28),
           const SizedBox(width: 16),
           Expanded(
             child: Row(
@@ -504,14 +519,14 @@ class _AdvancedFiltersModalState extends State<AdvancedFiltersModal> {
                 Text(
                   label,
                   style: GoogleFonts.outfit(
-                    color: Colors.black,
+                    color: textColor,
                     fontSize: 16,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
                 if (isPremiumOnly && !widget.isPremium) ...[
                   const SizedBox(width: 8),
-                  const Icon(Icons.lock_rounded, color: Colors.black, size: 18),
+                  Icon(Icons.lock_rounded, color: textColor, size: 18),
                 ],
               ],
             ),
@@ -525,10 +540,10 @@ class _AdvancedFiltersModalState extends State<AdvancedFiltersModal> {
               }
               onChanged(val);
             },
-            activeThumbColor: Colors.black,
+            activeThumbColor: Colors.white,
             activeTrackColor: AppColors.primary,
-            inactiveThumbColor: Colors.grey.shade600,
-            inactiveTrackColor: Colors.grey.shade300,
+            inactiveThumbColor: isDark ? Colors.grey.shade400 : Colors.grey.shade600,
+            inactiveTrackColor: isDark ? Colors.white12 : Colors.grey.shade300,
           ),
         ],
       ),

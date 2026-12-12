@@ -86,10 +86,15 @@ class DiscoveryProvider extends ChangeNotifier {
     }
   }
 
-  Future<SwipeResult> swipeUser(String targetUserId, String swipeType, {required String userTier}) async {    
+  Future<SwipeResult> swipeUser(
+    String targetUserId,
+    String swipeType, {
+    required String userTier,
+    bool paidOverride = false,
+  }) async {
     try {
-      // 1. Check Daily Limit
-      if (userTier != 'platinum') {
+      // 1. Check Daily Limit (Kredi ile ödenmiş aksiyonlarda limit atlanır)
+      if (!paidOverride && userTier != 'platinum') {
         if (swipeType == 'super_like') {
           final currentSuperCount = await _discoveryService.getDailySuperLikeCount();
           final superLimit = FeatureFlagService().getSuperLikesLimit(userTier);

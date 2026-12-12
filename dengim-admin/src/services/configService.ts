@@ -1,4 +1,4 @@
-import { doc, getDoc, updateDoc } from "firebase/firestore";
+import { doc, getDoc, setDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 
 export const ConfigService = {
@@ -14,8 +14,8 @@ export const ConfigService = {
                 isAdsEnabled: true,
                 isCreditsEnabled: false,
                 isMapEnabled: false,
-                minVersion: "1.0.0",
-                contactEmail: "support@dengim.app"
+                minVersion: "1.3.5",
+                contactEmail: "support@dengim.app",
             };
         } catch (error) {
             console.error("Get config error:", error);
@@ -23,17 +23,21 @@ export const ConfigService = {
         }
     },
 
-    updateConfig: async (data: any) => {
+    updateConfig: async (data: Record<string, any>) => {
         try {
             const docRef = doc(db, "system", "config");
-            await updateDoc(docRef, {
-                ...data,
-                updatedAt: new Date()
-            });
+            await setDoc(
+                docRef,
+                {
+                    ...data,
+                    updatedAt: new Date(),
+                },
+                { merge: true }
+            );
             return true;
         } catch (error) {
             console.error("Update config error:", error);
             throw error;
         }
-    }
+    },
 };

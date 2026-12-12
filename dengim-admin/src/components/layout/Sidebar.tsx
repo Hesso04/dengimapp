@@ -21,8 +21,8 @@ export function Sidebar() {
         };
         fetchCounts();
 
-        // Periyodik güncelleme (her 1 dk)
-        const interval = setInterval(fetchCounts, 60000);
+        // Periyodik güncelleme (her 5 dk — gereksiz Firestore okumasını önlemek için)
+        const interval = setInterval(fetchCounts, 300000);
         return () => clearInterval(interval);
     }, []);
 
@@ -140,8 +140,9 @@ export function Sidebar() {
                 <nav className="flex-1 overflow-y-auto custom-scrollbar py-4 px-3">
                     <ul className="space-y-1">
                         {menuItems.map((item) => {
-                            const isActive = pathname === item.href ||
-                                (item.href !== '/' && pathname.startsWith(item.href));
+                            const isActive = item.href === '/admin'
+                                ? pathname === '/admin'
+                                : pathname.startsWith(item.href);
 
                             return (
                                 <li key={item.href}>

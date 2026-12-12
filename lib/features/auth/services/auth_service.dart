@@ -1,11 +1,11 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_auth_platform_interface/firebase_auth_platform_interface.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
 import 'package:flutter/foundation.dart';
-import 'dart:convert';
-import 'package:http/http.dart' as http;
+import '../../../core/services/pin_lock_service.dart';
 import '../../../core/utils/log_service.dart';
 import 'profile_service.dart';
 
@@ -90,47 +90,15 @@ class AuthService {
   Future<void> deleteAccount() async {
     try {
       final user = _auth.currentUser;
-      if (user != null) {
-        final uid = user.uid;
+      if (user == null) return;
 
-        // 1. Admin Paneline Silme İsteği Düşmesi için Firestore 'deletion_requests' koleksiyonuna kaydet
-        try {
-          await _firestore.collection('deletion_requests').doc(uid).set({
-            'userId': uid,
-            'userEmail': user.email ?? '',
-            'displayName': user.displayName ?? '',
-            'requestedAt': FieldValue.serverTimestamp(),
-            'status': 'pending',
-          });
+      final functions = FirebaseFunctions.instanceFor(region: 'europe-west1');
+      await functions.httpsCallable('deleteOwnAccount').call();
 
-          // Kullanıcının mesaj, profil, sohbet ve etkileşim verilerini kalıcı olarak temizle
-          await ProfileService().purgeUserFirestoreData(uid);
-        } catch (e) {
-          LogService.e("Failed to write deletion request to Firestore", e);
-        }
-
-        // 2. Vercel / Web API silme tetikleyicisi (Varsa, zaman aşımı korumalı)
-        try {
-          final url = Uri.parse('https://dengim.app/api/delete-account');
-          await http.post(
-            url,
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({'userId': uid})
-          ).timeout(const Duration(seconds: 4));
-        } catch (e) {
-          LogService.e("Failed to trigger cascade delete API", e);
-        }
-        
-        // 3. Kullanıcıyı Firebase Auth'tan sil / Oturumları kapat
-        try {
-          await user.delete();
-        } catch (e) {
-          LogService.w("Direct user.delete() warning: $e");
-        }
-        await _googleSignIn.signOut();
-        await _auth.signOut();
-        LogService.i("User account deleted successfully.");
-      }
+      await PinLockService().removePin();
+      await _googleSignIn.signOut();
+      await _auth.signOut();
+      LogService.i("User account deleted completely via Cloud Function.");
     } catch (e) {
       LogService.e("Delete account error", e);
       rethrow;

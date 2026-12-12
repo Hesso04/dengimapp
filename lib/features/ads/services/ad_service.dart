@@ -12,20 +12,52 @@ class AdService {
     await _platformService.init();
   }
 
-  void showRewardedAd({required String tier, required Function(int) onReward}) {
-    _platformService.showRewardedAd(tier: tier, onReward: onReward);
+  void showRewardedAd({
+    required String tier,
+    required Function(int) onReward,
+    VoidCallback? onAdUnavailable,
+  }) {
+    _platformService.showRewardedAd(
+      tier: tier,
+      onReward: onReward,
+      onAdUnavailable: onAdUnavailable,
+    );
   }
 
-  void showRewardedAdForMessageCredit({required String tier, required Function() onReward}) {
-    _platformService.showRewardedAdForMessageCredit(tier: tier, onReward: onReward);
+  void showRewardedAdForMessageCredit({
+    required String tier,
+    required Function() onReward,
+    VoidCallback? onAdUnavailable,
+  }) {
+    _platformService.showRewardedAdForMessageCredit(
+      tier: tier,
+      onReward: onReward,
+      onAdUnavailable: onAdUnavailable,
+    );
   }
 
-  void showRewardedAdForSeeLikes({required String tier, required Function() onReward}) {
-    _platformService.showRewardedAdForSeeLikes(tier: tier, onReward: onReward);
+  void showRewardedAdForSeeLikes({
+    required String tier,
+    required Function() onReward,
+    VoidCallback? onAdUnavailable,
+  }) {
+    _platformService.showRewardedAdForSeeLikes(
+      tier: tier,
+      onReward: onReward,
+      onAdUnavailable: onAdUnavailable,
+    );
   }
 
-  void showRewardedAdForSeeVisitors({required String tier, required Function() onReward}) {
-    _platformService.showRewardedAdForSeeVisitors(tier: tier, onReward: onReward);
+  void showRewardedAdForSeeVisitors({
+    required String tier,
+    required Function() onReward,
+    VoidCallback? onAdUnavailable,
+  }) {
+    _platformService.showRewardedAdForSeeVisitors(
+      tier: tier,
+      onReward: onReward,
+      onAdUnavailable: onAdUnavailable,
+    );
   }
 
   void showInterstitialAd({required String tier}) {

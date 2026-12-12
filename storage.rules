@@ -1,18 +1,43 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
-    match /user_photos/{userId}/{allPaths=**} {
-      // Herkes resimleri görebilir
-      allow read: if true;
-      
-      // Sadece profil sahibi kendi klasörüne resim yükleyebilir
-      // Resim boyutu 5MB'dan küçük olmalı ve sadece image tipi olmalı
-      allow write: if request.auth != null && 
-                   request.auth.uid == userId &&
-                   request.resource.size < 5 * 1024 * 1024 &&
-                   request.resource.contentType.matches('image/.*');
+    function isStorageAdmin() {
+      return request.auth != null && (
+        request.auth.token.admin == true ||
+        (request.auth.token.email_verified == true &&
+         request.auth.token.email in ['crypthor@gmail.com', 'omerbedirhano@gmail.com'])
+      );
     }
-    
+
+    // Kullanıcı profil fotoğrafları
+    match /user_photos/{userId}/{allPaths=**} {
+      allow read: if true;
+      allow create, update: if request.auth != null &&
+                           request.auth.uid == userId &&
+                           request.resource.size < 5 * 1024 * 1024 &&
+                           request.resource.contentType.matches('image/.*');
+      allow delete: if (request.auth != null && request.auth.uid == userId) || isStorageAdmin();
+    }
+
+    // Mavi Tik kimlik doğrulama selfie'leri (Özel: sadece sahibi ve admin okuyabilir)
+    match /verification_selfies/{userId}/{allPaths=**} {
+      allow read: if (request.auth != null && request.auth.uid == userId) || isStorageAdmin();
+      allow create, update: if request.auth != null &&
+                           request.auth.uid == userId &&
+                           request.resource.size < 5 * 1024 * 1024 &&
+                           request.resource.contentType.matches('image/.*');
+      allow delete: if (request.auth != null && request.auth.uid == userId) || isStorageAdmin();
+    }
+
+    // Sohbet ve ses/video medyaları
+    match /chat_media/{conversationId}/{allPaths=**} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null &&
+                           request.resource.size < 15 * 1024 * 1024 &&
+                           request.resource.contentType.matches('(image|audio|video)/.*');
+      allow delete: if isStorageAdmin();
+    }
+
     // Diğer tüm yollar kapalı
     match /{allPaths=**} {
       allow read, write: if false;

@@ -1,13 +1,14 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'dart:convert';
+import 'dart:typed_data';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import '../models/user_profile.dart';
 import '../../../core/utils/log_service.dart';
 import '../../../core/services/cloudinary_service.dart';
 import '../../../core/services/credit_service.dart';
-import 'package:flutter/foundation.dart';
 
 class ProfileService {
   static final ProfileService _instance = ProfileService._internal();
@@ -16,6 +17,8 @@ class ProfileService {
 
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
+  final FirebaseFunctions _functions =
+      FirebaseFunctions.instanceFor(region: 'europe-west1');
 
   User? get _currentUser => _auth.currentUser;
 
@@ -45,38 +48,13 @@ class ProfileService {
     }
 
     final myReferralCode = UserProfile.generateReferralCode(user.uid);
-    int initialCredits = 0;
-    String? inviterUid;
-
-    if (referredByCode != null && referredByCode.trim().isNotEmpty) {
-      final cleanCode = referredByCode.trim().toUpperCase();
-      try {
-        final query = await _firestore
-            .collection('users')
-            .where('referralCode', isEqualTo: cleanCode)
-            .limit(1)
-            .get();
-
-        if (query.docs.isNotEmpty) {
-          inviterUid = query.docs.first.id;
-          initialCredits = 10; // Kaydolan kullanıcıya +10 Kredi hoş geldin bonusu
-
-          // Davet eden kullanıcıya +15 Kredi yükle
-          await _firestore.collection('users').doc(inviterUid).update({
-            'credits': FieldValue.increment(CreditService.rewardInviteFriend),
-          });
-          LogService.i("Referral rewarded! Inviter $inviterUid received +15 credits");
-        }
-      } catch (e) {
-        LogService.e("Error resolving referral code", e);
-      }
-    }
+    final int initialAgeClamped = initialAge < 18 ? 18 : initialAge;
 
     final userProfile = {
       'uid': user.uid,
       'email': user.email ?? '',
       'name': name,
-      'age': initialAge,
+      'age': initialAgeClamped,
       'birthDate': birthDate != null ? Timestamp.fromDate(birthDate) : null,
       'gender': gender,
       'country': country,
@@ -88,28 +66,33 @@ class ProfileService {
       'photoUrls': photoUrls,
       'isPremium': false,
       'subscriptionTier': 'free',
-      'credits': initialCredits,
+      'credits': 0,
       'referralCode': myReferralCode,
-      'referredBy': inviterUid ?? '',
-      'hasUsedReferralCode': inviterUid != null,
+      'referredBy': '',
+      'hasUsedReferralCode': false,
       'hasReceivedWelcomeBonus': true,
       'createdAt': FieldValue.serverTimestamp(),
       'lastActive': FieldValue.serverTimestamp(),
       'isOnline': true,
-      'blockedUsers': [], 
+      'blockedUsers': [],
       'searchName': name.trim().toLowerCase(),
     };
 
     try {
       await _firestore.collection('users').doc(user.uid).set(userProfile);
       LogService.i("Profile created for: ${user.uid}");
+
+      if (referredByCode != null && referredByCode.trim().isNotEmpty) {
+        final refResult = await applyReferralCode(referredByCode.trim());
+        LogService.i("Onboarding referral result: $refResult");
+      }
     } catch (e) {
       LogService.e("Firestore error in createProfile", e);
       rethrow;
     }
   }
 
-  /// Sonradan Referans Kodu Uygula (Ayarlar Ekranından)
+  /// Referans Kodu Uygula (Cloud Function üzerinden atomik ve güvenli)
   Future<Map<String, dynamic>> applyReferralCode(String code) async {
     final user = _currentUser;
     if (user == null) {
@@ -121,61 +104,27 @@ class ProfileService {
     }
 
     try {
-      final userDocRef = _firestore.collection('users').doc(user.uid);
-      final userSnap = await userDocRef.get();
+      final callable = _functions.httpsCallable('applyReferralCode');
+      final result = await callable.call<Map<String, dynamic>>({'code': cleanCode});
+      final data = Map<String, dynamic>.from(result.data);
+      final int added = (data['creditsAdded'] as num?)?.toInt() ?? 10;
 
-      if (!userSnap.exists) {
-        return {'success': false, 'message': 'Kullanıcı profili bulunamadı.'};
-      }
-
-      final userData = userSnap.data()!;
-      if (userData['hasUsedReferralCode'] == true || (userData['referredBy'] != null && userData['referredBy'].toString().isNotEmpty)) {
-        return {'success': false, 'message': 'Zaten bir referans kodu kullandınız.'};
-      }
-
-      final myCode = userData['referralCode'] ?? '';
-      if (myCode == cleanCode) {
-        return {'success': false, 'message': 'Kendi referans kodunuzu kullanamazsınız.'};
-      }
-
-      final inviterQuery = await _firestore
-          .collection('users')
-          .where('referralCode', isEqualTo: cleanCode)
-          .limit(1)
-          .get();
-
-      if (inviterQuery.docs.isEmpty) {
-        return {'success': false, 'message': 'Geçersiz referans kodu.'};
-      }
-
-      final inviterDoc = inviterQuery.docs.first;
-      final inviterUid = inviterDoc.id;
-
-      if (inviterUid == user.uid) {
-        return {'success': false, 'message': 'Kendi referans kodunuzu kullanamazsınız.'};
-      }
-
-      // Kullanıcıya +10 Kredi ve referredBy güncelle
-      await userDocRef.update({
-        'credits': FieldValue.increment(10),
-        'referredBy': inviterUid,
-        'hasUsedReferralCode': true,
-      });
-
-      // Davet edene +15 Kredi ekle
-      await _firestore.collection('users').doc(inviterUid).update({
-        'credits': FieldValue.increment(CreditService.rewardInviteFriend),
-      });
-
-      LogService.i("Referral code applied manually: $cleanCode -> Inviter: $inviterUid");
-
+      LogService.i("Referral code applied via Cloud Function: $cleanCode (+$added)");
       return {
         'success': true,
-        'message': 'Tebrikler! Davet kodunu kullandınız, +10 Kredi hesabınıza eklendi! 🎉'
+        'amount': added,
+        'newBalance': (data['newBalance'] as num?)?.toInt(),
+        'message': 'Tebrikler! Davet kodunu kullandınız, +$added Kredi hesabınıza eklendi! 🎉',
+      };
+    } on FirebaseFunctionsException catch (e) {
+      LogService.w("Apply referral code rejected (${e.code}): ${e.message}");
+      return {
+        'success': false,
+        'message': e.message ?? 'Referans kodu uygulanamadı.',
       };
     } catch (e) {
       LogService.e("Apply referral code error", e);
-      return {'success': false, 'message': 'Referans kodu uygulanırken bir hata oluştu: $e'};
+      return {'success': false, 'message': 'Referans kodu uygulanırken bir hata oluştu.'};
     }
   }
 
@@ -208,6 +157,23 @@ class ProfileService {
             data['searchName'] = sName;
           } catch (e) {
             LogService.w("searchName backfill failed (non-critical): $e");
+          }
+        }
+
+        // Eski hesaplar için boş referralCode alanını güvenli şekilde doldur
+        final currentUid = _currentUser?.uid;
+        if (currentUid != null &&
+            targetUid == currentUid &&
+            (data['referralCode'] == null ||
+                data['referralCode'].toString().trim().isEmpty)) {
+          final generatedCode = UserProfile.generateReferralCode(targetUid);
+          try {
+            await _firestore.collection('users').doc(targetUid).update({
+              'referralCode': generatedCode,
+            });
+            data['referralCode'] = generatedCode;
+          } catch (e) {
+            LogService.w("referralCode backfill failed (non-critical): $e");
           }
         }
         return UserProfile.fromMap(data);
@@ -417,6 +383,7 @@ class ProfileService {
     String? subscriptionTier,
     int? credits,
     bool? hasReceivedWelcomeBonus,
+    bool? notificationsEnabled,
   }) async {
     final uid = _currentUser?.uid;
     if (uid == null) return;
@@ -433,9 +400,10 @@ class ProfileService {
     if (job != null) updates['job'] = job;
     if (education != null) updates['education'] = education;
     if (age != null) {
-      updates['age'] = age;
+      final safeAge = age < 18 ? 18 : age;
+      updates['age'] = safeAge;
       // Yaş güncellenince doğum tarihini de yaklaşık olarak güncelle
-      final estimatedYear = DateTime.now().year - age;
+      final estimatedYear = DateTime.now().year - safeAge;
       updates['birthDate'] = Timestamp.fromDate(DateTime(estimatedYear, 1, 1));
     }
     if (country != null) updates['country'] = country;
@@ -452,6 +420,7 @@ class ProfileService {
     if (subscriptionTier != null) updates['subscriptionTier'] = subscriptionTier;
     if (credits != null) updates['credits'] = credits;
     if (hasReceivedWelcomeBonus != null) updates['hasReceivedWelcomeBonus'] = hasReceivedWelcomeBonus;
+    if (notificationsEnabled != null) updates['notificationsEnabled'] = notificationsEnabled;
 
     try {
       await _firestore.collection('users').doc(uid).update(updates);

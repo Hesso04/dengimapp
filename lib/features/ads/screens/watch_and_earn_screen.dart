@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/providers/credit_provider.dart';
 import '../../../core/providers/subscription_provider.dart';
-import '../../../core/providers/discovery_provider.dart';
+import '../../../core/providers/user_provider.dart';
 import '../../../core/services/credit_service.dart';
 import '../../../core/widgets/promo_code_dialog.dart';
+import '../../main/main_scaffold.dart';
 import '../services/ad_service.dart';
 
 /// İzle & Kazan ve Kredi Yönetim Ekranı
@@ -47,10 +47,11 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
   void _watchAd() {
     final creditProvider = context.read<CreditProvider>();
     if (!creditProvider.canWatchAd) {
+      final maxAds = CreditService.maxDailyAdWatches;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'GÜNLÜK REKLAM LİMİTİNE ULAŞILDINI (10/10). YARIN TEKRAR GELİN! 🎬',
+            'GÜNLÜK REKLAM LİMİTİNE ULAŞILDI ($maxAds/$maxAds). YARIN TEKRAR GELİN! 🎬',
             style: GoogleFonts.outfit(fontWeight: FontWeight.w800, color: Colors.white),
           ),
           backgroundColor: Colors.black,
@@ -65,17 +66,29 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
 
     AdService().showRewardedAd(
       tier: tier,
+      onAdUnavailable: () {
+        if (!mounted) return;
+        setState(() => _isAdLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Reklam şu an yüklenemedi, lütfen biraz sonra tekrar deneyin.'),
+            backgroundColor: AppColors.error,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      },
       onReward: (amount) async {
         final success = await creditProvider.rewardAdWatch();
         if (mounted) {
           setState(() => _isAdLoading = false);
           if (success) {
-            _showRewardDialog(3);
+            _showRewardDialog(CreditService.rewardWatchAd);
           } else {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
-                content: Text('Ödül işlenirken bir hata oluştu.'),
+                content: Text('Ödül işlenirken bir hata oluştu veya günlük limit doldu.'),
                 backgroundColor: AppColors.error,
+                behavior: SnackBarBehavior.floating,
               ),
             );
           }
@@ -83,7 +96,7 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
       },
     );
 
-    Future.delayed(const Duration(seconds: 4), () {
+    Future.delayed(const Duration(seconds: 6), () {
       if (mounted && _isAdLoading) {
         setState(() => _isAdLoading = false);
       }
@@ -168,7 +181,12 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
     );
   }
 
-  void _handleSpendCredit(String action, int cost, Future<bool> Function() actionFn) async {
+  void _handleSpendCredit(
+    String action,
+    int cost,
+    Future<bool> Function() actionFn, {
+    VoidCallback? onSuccess,
+  }) async {
     final creditProvider = context.read<CreditProvider>();
     if (creditProvider.balance < cost) {
       HapticFeedback.vibrate();
@@ -183,12 +201,24 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
     }
 
     final success = await actionFn();
-    if (success && mounted) {
+    if (!mounted) return;
+    if (success) {
       HapticFeedback.mediumImpact();
+      await context.read<UserProvider>().loadCurrentUser();
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('🚀 $action işlemi başarıyla gerçekleştirildi! (-$cost Kredi)'),
           backgroundColor: AppColors.success,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      onSuccess?.call();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('İşlem tamamlanamadı, lütfen tekrar deneyin.'),
+          backgroundColor: AppColors.error,
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -415,7 +445,7 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Her reklam +3 Kredi kazandırır',
+                'Her reklam +${CreditService.rewardWatchAd} Kredi kazandırır',
                 style: GoogleFonts.outfit(
                   fontSize: 12,
                   color: isDark ? Colors.white70 : const Color(0xFF555555),
@@ -479,7 +509,9 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
                 const Icon(Icons.play_circle_fill_rounded, color: Colors.white, size: 28),
                 const SizedBox(width: 12),
                 Text(
-                  canWatch ? 'REKLAM İZLE (+3 KREDİ KAZAN)' : 'GÜNLÜK LİMİT DOLDU (10/10)',
+                  canWatch
+                      ? 'REKLAM İZLE (+${CreditService.rewardWatchAd} KREDİ KAZAN)'
+                      : 'GÜNLÜK LİMİT DOLDU (${CreditService.maxDailyAdWatches}/${CreditService.maxDailyAdWatches})',
                   style: GoogleFonts.outfit(
                     fontSize: 15,
                     fontWeight: FontWeight.w900,
@@ -533,7 +565,7 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
-                  '+2 KREDİ/GÜN',
+                  '+${CreditService.rewardDailyLogin} KREDİ/GÜN',
                   style: GoogleFonts.outfit(
                     fontSize: 11,
                     fontWeight: FontWeight.w900,
@@ -551,7 +583,7 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
                     HapticFeedback.heavyImpact();
                     final success = await creditProvider.claimDailyReward();
                     if (success && mounted) {
-                      _showRewardDialog(2);
+                      _showRewardDialog(CreditService.rewardDailyLogin);
                     }
                   },
             style: ElevatedButton.styleFrom(
@@ -562,7 +594,9 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
             ),
             child: Text(
-              claimed ? 'BUGÜNKÜ ÖDÜL ALINDI ✔' : 'BUGÜNKÜ ÖDÜLÜ AL (+2 KREDİ)',
+              claimed
+                  ? 'BUGÜNKÜ ÖDÜL ALINDI ✔'
+                  : 'BUGÜNKÜ ÖDÜLÜ AL (+${CreditService.rewardDailyLogin} KREDİ)',
               style: GoogleFonts.outfit(
                 fontSize: 13,
                 fontWeight: FontWeight.w900,
@@ -578,38 +612,48 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
   }
 
   Widget _buildSpendOptionsList(CreditProvider creditProvider, bool isDark, Color cardColor, Color textColor) {
-    final spendItems = [
+    final spendItems = <Map<String, dynamic>>[
       {
         'title': 'Profil Boost (30 Dk)',
         'subtitle': 'Profilini en üst sıraya taşı',
         'cost': CreditService.costBoost,
+        'buttonLabel': '${CreditService.costBoost} Kredi',
         'icon': Icons.bolt_rounded,
         'color': const Color(0xFFFF9800),
         'action': () => creditProvider.spendBoost(),
-      },
-      {
-        'title': 'Süper Beğeni',
-        'subtitle': 'Karşı tarafa özel bildirim gönder',
-        'cost': CreditService.costSuperLike,
-        'icon': Icons.star_rounded,
-        'color': const Color(0xFF2196F3),
-        'action': () => creditProvider.spendSuperLike(),
+        'onSuccess': null,
       },
       {
         'title': 'Seni Beğenenleri Gör',
-        'subtitle': 'Profilini beğenenleri anında aç',
+        'subtitle': 'Profilini beğenenleri 24 saat aç',
         'cost': CreditService.costSeeWhoLikedYou,
+        'buttonLabel': '${CreditService.costSeeWhoLikedYou} Kredi',
         'icon': Icons.visibility_rounded,
         'color': const Color(0xFFE91E63),
         'action': () => creditProvider.spendSeeWhoLiked(),
+        'onSuccess': () {
+          if (!mounted) return;
+          Navigator.pop(context);
+          MainScaffold.navigateToTabByName(context, 'likes');
+        },
+      },
+      {
+        'title': 'Süper Beğeni',
+        'subtitle': 'Keşfet kartlarında yıldız butonuna dokun',
+        'cost': CreditService.costSuperLike,
+        'buttonLabel': 'Keşfet (${CreditService.costSuperLike})',
+        'icon': Icons.star_rounded,
+        'color': const Color(0xFF2196F3),
+        'routeDiscover': true,
       },
       {
         'title': 'Geçilen Profili Geri Al',
-        'subtitle': 'Yanlışlıkla geçtiğin profili çağır',
+        'subtitle': 'Keşfet ekranındaki geri al butonunu kullan',
         'cost': CreditService.costUndoSwipe,
+        'buttonLabel': 'Keşfet (${CreditService.costUndoSwipe})',
         'icon': Icons.replay_rounded,
         'color': const Color(0xFF4CAF50),
-        'action': () => creditProvider.spendUndo(),
+        'routeDiscover': true,
       },
     ];
 
@@ -619,7 +663,10 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
         final cost = item['cost'] as int;
         final color = item['color'] as Color;
         final icon = item['icon'] as IconData;
-        final actionFn = item['action'] as Future<bool> Function();
+        final routeDiscover = item['routeDiscover'] == true;
+        final actionFn = item['action'] as Future<bool> Function()?;
+        final onSuccess = item['onSuccess'] as VoidCallback?;
+        final buttonLabel = item['buttonLabel'] as String;
 
         return Container(
           margin: const EdgeInsets.only(bottom: 12),
@@ -670,11 +717,23 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
               ),
               const SizedBox(width: 8),
               ElevatedButton(
-                onPressed: () => _handleSpendCredit(
-                  item['title'] as String,
-                  cost,
-                  actionFn,
-                ),
+                onPressed: routeDiscover
+                    ? () {
+                        Navigator.pop(context);
+                        MainScaffold.navigateToTabByName(context, 'discover');
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('${item['title']} özelliğini Keşfet ekranındaki aksiyon butonundan kullanabilirsin.'),
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                      }
+                    : () => _handleSpendCredit(
+                          item['title'] as String,
+                          cost,
+                          actionFn!,
+                          onSuccess: onSuccess,
+                        ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primary,
                   foregroundColor: Colors.white,
@@ -685,7 +744,7 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
                 child: Text(
-                  '$cost Kredi',
+                  buttonLabel,
                   style: GoogleFonts.outfit(
                     fontSize: 11,
                     fontWeight: FontWeight.w900,

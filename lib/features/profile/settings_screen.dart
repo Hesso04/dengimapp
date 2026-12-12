@@ -1,5 +1,7 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../../../core/theme/app_colors.dart';
@@ -9,10 +11,12 @@ import '../auth/login_screen.dart';
 import 'blocked_users_screen.dart';
 import 'package:provider/provider.dart';
 import '../../core/providers/user_provider.dart';
+import '../../core/providers/system_config_provider.dart';
 import '../../core/providers/theme_provider.dart';
 import 'verification_screen.dart';
 import '../auth/services/profile_service.dart';
 import '../payment/premium_offer_screen.dart';
+import '../../core/services/biometric_service.dart';
 import '../../core/services/pin_lock_service.dart';
 import '../auth/pin_lock_screen.dart';
 import 'widgets/invite_earn_modal.dart';
@@ -31,19 +35,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _isDeleting = false;
   bool _notificationsEnabled = true;
   bool _pinLockEnabled = false;
+  bool _biometricEnabled = false;
+  bool _biometricAvailable = false;
 
   String get _userEmail => FirebaseAuth.instance.currentUser?.email ?? 'E-posta bağlı değil';
 
   @override
   void initState() {
     super.initState();
-    _loadPinLockStatus();
+    _loadPrefsAndSecurity();
   }
 
-  Future<void> _loadPinLockStatus() async {
-    final enabled = await PinLockService().isPinLockEnabled();
+  Future<void> _loadPrefsAndSecurity() async {
+    final prefs = await SharedPreferences.getInstance();
+    final pinEnabled = await PinLockService().isPinLockEnabled();
+    final bioAvailable = await BiometricService().isBiometricAvailable();
+    final bioEnabled = await BiometricService().isBiometricLockEnabled();
+    final notifEnabled = prefs.getBool('notifications_enabled') ?? true;
     if (mounted) {
-      setState(() => _pinLockEnabled = enabled);
+      setState(() {
+        _pinLockEnabled = pinEnabled;
+        _biometricAvailable = bioAvailable;
+        _biometricEnabled = bioEnabled;
+        _notificationsEnabled = notifEnabled;
+      });
     }
   }
 
@@ -215,12 +230,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   "Bildirimler",
                   Icons.notifications_none,
                   _notificationsEnabled,
-                  (value) {
+                  (value) async {
                     setState(() => _notificationsEnabled = value);
+                    final prefs = await SharedPreferences.getInstance();
+                    await prefs.setBool('notifications_enabled', value);
+                    try {
+                      await ProfileService().updateProfile(notificationsEnabled: value);
+                    } catch (_) {}
+                    if (!context.mounted) return;
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         backgroundColor: Colors.black,
-                        content: Text(value ? 'BİLDİRİMLER AÇILDI' : 'BİLDİRİMLER KAPATILDI', style: GoogleFonts.outfit(fontWeight: FontWeight.w900)),
+                        content: Text(
+                          value ? 'BİLDİRİMLER AÇILDI' : 'BİLDİRİMLER KAPATILDI',
+                          style: GoogleFonts.outfit(fontWeight: FontWeight.w900, color: Colors.white),
+                        ),
                         duration: const Duration(seconds: 2),
                       ),
                     );
@@ -253,20 +277,60 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                       );
                     } else {
-                      await PinLockService().removePin();
-                      setState(() => _pinLockEnabled = false);
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            backgroundColor: Colors.black,
-                            content: Text('PIN KİLİDİ KAPATILDI', style: GoogleFonts.outfit(fontWeight: FontWeight.w900, color: Colors.white)),
-                            duration: const Duration(seconds: 2),
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => PinLockScreen(
+                            verifyOnlyMode: true,
+                            onUnlocked: () async {
+                              Navigator.pop(context);
+                              await PinLockService().removePin();
+                              await BiometricService().setBiometricLockEnabled(false);
+                              if (!mounted) return;
+                              setState(() {
+                                _pinLockEnabled = false;
+                                _biometricEnabled = false;
+                              });
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  backgroundColor: Colors.black,
+                                  content: Text('PIN KİLİDİ KAPATILDI', style: GoogleFonts.outfit(fontWeight: FontWeight.w900, color: Colors.white)),
+                                  duration: const Duration(seconds: 2),
+                                ),
+                              );
+                            },
                           ),
-                        );
-                      }
+                        ),
+                      );
                     }
                   },
                 ),
+                if (_biometricAvailable)
+                  _buildSwitchItem(
+                    context,
+                    "Biyometrik Kilit (Parmak İzi / Yüz)",
+                    Icons.fingerprint_rounded,
+                    _biometricEnabled,
+                    (value) async {
+                      if (!_pinLockEnabled && value) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            backgroundColor: Colors.black,
+                            content: Text('Önce 4 Haneli PIN Kilidini açmalısınız.', style: GoogleFonts.outfit(fontWeight: FontWeight.w800, color: Colors.white)),
+                          ),
+                        );
+                        return;
+                      }
+                      if (value) {
+                        final verified = await BiometricService().authenticate();
+                        if (!verified) return;
+                      }
+                      await BiometricService().setBiometricLockEnabled(value);
+                      if (mounted) {
+                        setState(() => _biometricEnabled = value);
+                      }
+                    },
+                  ),
                 _buildSettingItem(context, "Dil Seçeneği", Icons.language, trailing: "Türkçe"),
                 _buildSettingItem(
                   context,
@@ -353,7 +417,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   context,
                   "Bizi Değerlendir",
                   Icons.star_outline,
-                  onTap: () => _launchUrl("https://play.google.com/store/apps/details?id=dengim.kim"),
+                  onTap: () {
+                    final playUrl = context.read<SystemConfigProvider>().playStoreUrl;
+                    _launchUrl(playUrl.isNotEmpty
+                        ? playUrl
+                        : "https://play.google.com/store/apps/details?id=dengim.kim");
+                  },
                 ),
                 
                 const SizedBox(height: 48),
@@ -404,7 +473,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SizedBox(height: 32),
                  Center(
                   child: Text(
-                    "v1.0.0 (B100)",
+                    "v1.3.6 (36)",
                     style: GoogleFonts.outfit(color: AppColors.textSecondary, fontSize: 12, fontWeight: FontWeight.bold),
                   ),
                 ),
@@ -656,6 +725,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _logout() async {
     try {
+      await PinLockService().clearAll();
+      await BiometricService().setBiometricLockEnabled(false);
       await AuthService().signOut();
       if (mounted) {
         context.read<UserProvider>().clearUser();
@@ -949,8 +1020,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               backgroundColor: Colors.black,
-              content: Text('$name BÖLGESİNE IŞINLANILIYOR...', style: GoogleFonts.outfit(fontWeight: FontWeight.w900, color: Colors.white)),
-            )
+              behavior: SnackBarBehavior.floating,
+              content: Text(
+                name == "Mevcut Konumum"
+                    ? 'Şu an mevcut GPS konumunuz kullanılıyor.'
+                    : 'Pasaport ($name) özelliği yakında kullanıma açılacak.',
+                style: GoogleFonts.outfit(fontWeight: FontWeight.w800, color: Colors.white),
+              ),
+            ),
           );
         },
       ),
@@ -1227,6 +1304,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _showHelpSupportModal(BuildContext context) {
+    final subjectCtrl = TextEditingController();
+    final messageCtrl = TextEditingController();
+    String selectedCategory = 'general';
+    bool isSubmitting = false;
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -1236,139 +1318,369 @@ class _SettingsScreenState extends State<SettingsScreen> {
         final cardColor = isDark ? const Color(0xFF14161B) : Colors.white;
         final textColor = isDark ? Colors.white : Colors.black87;
         final subtitleColor = isDark ? Colors.white70 : Colors.black54;
+        final uid = FirebaseAuth.instance.currentUser?.uid;
+        final userProfile = context.read<UserProvider>().currentUser;
 
-        return Container(
-          decoration: BoxDecoration(
-            color: cardColor,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-          ),
-          padding: EdgeInsets.only(
-            left: 24,
-            right: 24,
-            top: 20,
-            bottom: MediaQuery.of(bottomSheetContext).padding.bottom + 20,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: isDark ? Colors.white24 : Colors.black12,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
+        return StatefulBuilder(
+          builder: (sheetCtx, setSheetState) {
+            return Padding(
+              padding: EdgeInsets.only(bottom: MediaQuery.of(sheetCtx).viewInsets.bottom),
+              child: Container(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(sheetCtx).size.height * 0.88,
                 ),
-                const SizedBox(height: 20),
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: AppColors.primary.withValues(alpha: 0.15),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.help_outline_rounded, color: AppColors.primary, size: 24),
-                    ),
-                    const SizedBox(width: 14),
-                    Text(
-                      'YARDIM VE DESTEK',
-                      style: GoogleFonts.outfit(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w900,
-                        color: textColor,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ],
+                decoration: BoxDecoration(
+                  color: cardColor,
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
                 ),
-                const SizedBox(height: 16),
-                Text(
-                  'Size nasıl yardımcı olabiliriz? Sorularınız, önerileriniz veya yaşadığınız sorunlar için destek ekibimiz 7/24 hizmetinizde.',
-                  style: GoogleFonts.outfit(fontSize: 13, color: subtitleColor, height: 1.4),
+                padding: EdgeInsets.only(
+                  left: 24,
+                  right: 24,
+                  top: 20,
+                  bottom: MediaQuery.of(sheetCtx).padding.bottom + 20,
                 ),
-                const SizedBox(height: 24),
-
-                // E-posta Destek Kartı
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF1E212A) : const Color(0xFFF5F7FA),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: isDark ? const Color(0xFF262934) : const Color(0xFFEEEEEE)),
-                  ),
-                  child: Row(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.email_outlined, color: AppColors.primary, size: 24),
-                      const SizedBox(width: 14),
-                      Expanded(
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: isDark ? Colors.white24 : Colors.black12,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: AppColors.primary.withValues(alpha: 0.15),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(Icons.help_outline_rounded, color: AppColors.primary, size: 24),
+                          ),
+                          const SizedBox(width: 14),
+                          Text(
+                            'YARDIM VE DESTEK',
+                            style: GoogleFonts.outfit(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w900,
+                              color: textColor,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Sorularınız, teknik sorunlarınız veya önerileriniz için doğrudan uygulama içi destek talebi oluşturabilirsiniz.',
+                        style: GoogleFonts.outfit(fontSize: 13, color: subtitleColor, height: 1.4),
+                      ),
+                      const SizedBox(height: 20),
+
+                      // Uygulama İçi Destek Talebi Formu
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: isDark ? const Color(0xFF1E212A) : const Color(0xFFF5F7FA),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: isDark ? const Color(0xFF262934) : const Color(0xFFE5E7EB)),
+                        ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('E-Posta Destek', style: GoogleFonts.outfit(fontWeight: FontWeight.bold, color: textColor, fontSize: 14)),
-                            Text('support@dengim.app', style: GoogleFonts.outfit(color: subtitleColor, fontSize: 12)),
+                            Text(
+                              'YENİ DESTEK TALEBİ OLUŞTUR',
+                              style: GoogleFonts.outfit(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w900,
+                                color: AppColors.primary,
+                                letterSpacing: 0.8,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            DropdownButtonFormField<String>(
+                              value: selectedCategory,
+                              dropdownColor: isDark ? const Color(0xFF1E212A) : Colors.white,
+                              style: GoogleFonts.outfit(color: textColor, fontSize: 13, fontWeight: FontWeight.w600),
+                              decoration: InputDecoration(
+                                labelText: 'Kategori',
+                                labelStyle: GoogleFonts.outfit(color: subtitleColor, fontSize: 12),
+                                filled: true,
+                                fillColor: isDark ? const Color(0xFF14161B) : Colors.white,
+                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              ),
+                              items: const [
+                                DropdownMenuItem(value: 'general', child: Text('Genel Soru')),
+                                DropdownMenuItem(value: 'technical', child: Text('Teknik Sorun / Hata')),
+                                DropdownMenuItem(value: 'payment', child: Text('Ödeme / Abonelik')),
+                                DropdownMenuItem(value: 'safety', child: Text('Güvenlik / Şikayet')),
+                              ],
+                              onChanged: (val) {
+                                if (val != null) setSheetState(() => selectedCategory = val);
+                              },
+                            ),
+                            const SizedBox(height: 10),
+                            TextField(
+                              controller: subjectCtrl,
+                              style: GoogleFonts.outfit(color: textColor, fontSize: 13),
+                              decoration: InputDecoration(
+                                hintText: 'Konu başlığı (örn: Kredi yüklenmedi)',
+                                hintStyle: GoogleFonts.outfit(color: subtitleColor, fontSize: 12),
+                                filled: true,
+                                fillColor: isDark ? const Color(0xFF14161B) : Colors.white,
+                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            TextField(
+                              controller: messageCtrl,
+                              maxLines: 3,
+                              style: GoogleFonts.outfit(color: textColor, fontSize: 13),
+                              decoration: InputDecoration(
+                                hintText: 'Sorununuzu kısaca açıklayın...',
+                                hintStyle: GoogleFonts.outfit(color: subtitleColor, fontSize: 12),
+                                filled: true,
+                                fillColor: isDark ? const Color(0xFF14161B) : Colors.white,
+                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                                contentPadding: const EdgeInsets.all(12),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            ElevatedButton(
+                              onPressed: isSubmitting
+                                  ? null
+                                  : () async {
+                                      final subject = subjectCtrl.text.trim();
+                                      final content = messageCtrl.text.trim();
+                                      if (subject.isEmpty || content.isEmpty || uid == null) {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          const SnackBar(
+                                            content: Text('Lütfen konu ve mesaj alanlarını doldurun.'),
+                                            backgroundColor: AppColors.error,
+                                          ),
+                                        );
+                                        return;
+                                      }
+                                      setSheetState(() => isSubmitting = true);
+                                      try {
+                                        final now = Timestamp.now();
+                                        final senderName = userProfile?.name ?? 'Kullanıcı';
+                                        await FirebaseFirestore.instance.collection('support_tickets').add({
+                                          'userId': uid,
+                                          'userName': senderName,
+                                          'userEmail': _userEmail,
+                                          'subject': subject,
+                                          'category': selectedCategory,
+                                          'status': 'open',
+                                          'messages': [
+                                            {
+                                              'id': 'msg_${DateTime.now().millisecondsSinceEpoch}',
+                                              'senderId': uid,
+                                              'senderName': senderName,
+                                              'senderType': 'user',
+                                              'content': content,
+                                              'createdAt': now,
+                                            }
+                                          ],
+                                          'createdAt': FieldValue.serverTimestamp(),
+                                          'updatedAt': FieldValue.serverTimestamp(),
+                                        });
+                                        subjectCtrl.clear();
+                                        messageCtrl.clear();
+                                        if (mounted) {
+                                          ScaffoldMessenger.of(context).showSnackBar(
+                                            SnackBar(
+                                              content: Text('Destek talebiniz ekibimize iletildi!', style: GoogleFonts.outfit(fontWeight: FontWeight.bold, color: Colors.white)),
+                                              backgroundColor: AppColors.success,
+                                              behavior: SnackBarBehavior.floating,
+                                            ),
+                                          );
+                                        }
+                                      } catch (e) {
+                                        if (mounted) {
+                                          ErrorHandler.showError(context, 'Talep gönderilemedi: $e');
+                                        }
+                                      } finally {
+                                        if (sheetCtx.mounted) setSheetState(() => isSubmitting = false);
+                                      }
+                                    },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.primary,
+                                foregroundColor: Colors.white,
+                                minimumSize: const Size(double.infinity, 44),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                              child: Text(
+                                isSubmitting ? 'GÖNDERİLİYOR...' : 'DESTEK TALEBİ GÖNDER',
+                                style: GoogleFonts.outfit(fontWeight: FontWeight.w900, fontSize: 13),
+                              ),
+                            ),
                           ],
                         ),
                       ),
-                      IconButton(
-                        icon: const Icon(Icons.copy_rounded, size: 20, color: AppColors.primary),
-                        onPressed: () {
-                          Clipboard.setData(const ClipboardData(text: "support@dengim.app"));
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('E-posta adresi kopyalandı!', style: GoogleFonts.outfit(fontWeight: FontWeight.bold, color: Colors.white)),
-                              backgroundColor: AppColors.success,
-                              behavior: SnackBarBehavior.floating,
+
+                      if (uid != null) ...[
+                        const SizedBox(height: 18),
+                        Text('TALEPLERİM', style: GoogleFonts.outfit(fontSize: 12, fontWeight: FontWeight.w900, color: subtitleColor, letterSpacing: 1)),
+                        const SizedBox(height: 8),
+                        StreamBuilder<QuerySnapshot>(
+                          stream: FirebaseFirestore.instance
+                              .collection('support_tickets')
+                              .where('userId', isEqualTo: uid)
+                              .limit(10)
+                              .snapshots(),
+                          builder: (ctx, snap) {
+                            if (!snap.hasData || snap.data!.docs.isEmpty) {
+                              return Text(
+                                'Henüz oluşturulmuş destek talebiniz yok.',
+                                style: GoogleFonts.outfit(fontSize: 12, color: subtitleColor),
+                              );
+                            }
+                            return Column(
+                              children: snap.data!.docs.map((doc) {
+                                final data = doc.data() as Map<String, dynamic>;
+                                final status = (data['status'] ?? 'open').toString();
+                                final msgs = List<Map<String, dynamic>>.from(
+                                  (data['messages'] as List? ?? []).map((e) => Map<String, dynamic>.from(e as Map)),
+                                );
+                                final lastReply = msgs.isNotEmpty ? (msgs.last['content'] ?? '') : '';
+                                final isResolved = status == 'resolved' || status == 'closed';
+                                return Container(
+                                  margin: const EdgeInsets.only(bottom: 8),
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: isDark ? const Color(0xFF1E212A) : const Color(0xFFF5F7FA),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              (data['subject'] ?? 'Destek').toString(),
+                                              style: GoogleFonts.outfit(fontWeight: FontWeight.w800, color: textColor, fontSize: 13),
+                                            ),
+                                          ),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                            decoration: BoxDecoration(
+                                              color: isResolved ? AppColors.success.withValues(alpha: 0.15) : AppColors.primary.withValues(alpha: 0.15),
+                                              borderRadius: BorderRadius.circular(8),
+                                            ),
+                                            child: Text(
+                                              isResolved ? 'ÇÖZÜLDÜ' : 'AÇIK',
+                                              style: GoogleFonts.outfit(
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w900,
+                                                color: isResolved ? AppColors.success : AppColors.primary,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      if (lastReply.isNotEmpty) ...[
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          lastReply.toString(),
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: GoogleFonts.outfit(fontSize: 11, color: subtitleColor),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                );
+                              }).toList(),
+                            );
+                          },
+                        ),
+                      ],
+
+                      const SizedBox(height: 16),
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: isDark ? const Color(0xFF1E212A) : const Color(0xFFF5F7FA),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.email_outlined, color: AppColors.primary, size: 22),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Alternatif E-Posta', style: GoogleFonts.outfit(fontWeight: FontWeight.bold, color: textColor, fontSize: 13)),
+                                  Text('support@dengim.app', style: GoogleFonts.outfit(color: subtitleColor, fontSize: 12)),
+                                ],
+                              ),
                             ),
-                          );
-                        },
+                            IconButton(
+                              icon: const Icon(Icons.copy_rounded, size: 18, color: AppColors.primary),
+                              onPressed: () {
+                                Clipboard.setData(const ClipboardData(text: "support@dengim.app"));
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('E-posta adresi kopyalandı!', style: GoogleFonts.outfit(fontWeight: FontWeight.bold, color: Colors.white)),
+                                    backgroundColor: AppColors.success,
+                                    behavior: SnackBarBehavior.floating,
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
+                        ),
                       ),
-                      IconButton(
-                        icon: const Icon(Icons.open_in_new_rounded, size: 20, color: AppColors.primary),
-                        onPressed: () => _launchUrl("mailto:support@dengim.app"),
+
+                      const SizedBox(height: 18),
+                      Text('SIKÇA SORULAN SORULAR', style: GoogleFonts.outfit(fontSize: 12, fontWeight: FontWeight.w900, color: subtitleColor, letterSpacing: 1)),
+                      const SizedBox(height: 10),
+
+                      _buildFaqTile(
+                        context,
+                        title: 'Krediler nasıl yüklenir ve kullanılır?',
+                        content: 'Günlük giriş yaparak, reklam izleyerek veya arkadaşlarınızı davet ederek ücretsiz kredi kazanabilirsiniz. Kredilerinizle Süper Beğeni, Boost ve Profil Görüntüleme hakları satın alabilirsiniz.',
+                      ),
+                      _buildFaqTile(
+                        context,
+                        title: 'Hesabımı ve verilerimi nasıl silebilirim?',
+                        content: 'Ayarlar > Hesabı Sil seçeneğine tıklayarak tüm verilerinizi, eşleşmelerinizi ve mesajlarınızı kalıcı olarak silebilirsiniz.',
+                      ),
+                      _buildFaqTile(
+                        context,
+                        title: 'Konum izni ve gizlilik',
+                        content: 'Konum bilginiz yalnızca yakınınızdaki kişileri keşfetmeniz için kullanılır ve tam adresiniz diğer kullanıcılarla asla paylaşılmaz.',
+                      ),
+
+                      const SizedBox(height: 20),
+                      ElevatedButton(
+                        onPressed: () => Navigator.pop(bottomSheetContext),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size(double.infinity, 48),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        ),
+                        child: Text('KAPAT', style: GoogleFonts.outfit(fontWeight: FontWeight.w900, fontSize: 14)),
                       ),
                     ],
                   ),
                 ),
-
-                const SizedBox(height: 20),
-                Text('SIKÇA SORULAN SORULAR', style: GoogleFonts.outfit(fontSize: 12, fontWeight: FontWeight.w900, color: subtitleColor, letterSpacing: 1)),
-                const SizedBox(height: 10),
-
-                _buildFaqTile(
-                  context,
-                  title: 'Krediler nasıl yüklenir ve kullanılır?',
-                  content: 'Günlük giriş yaparak, reklam izleyerek veya arkadaşlarınızı davet ederek ücretsiz kredi kazanabilirsiniz. Kredilerinizle Süper Beğeni, Boost ve Profil Görüntüleme hakları satın alabilirsiniz.',
-                ),
-                _buildFaqTile(
-                  context,
-                  title: 'Hesabımı ve verilerimi nasıl silebilirim?',
-                  content: 'Ayarlar > Hesabı Sil seçeneğine tıklayarak tüm verilerinizi, eşleşmelerinizi ve mesajlarınızı kalıcı olarak silebilirsiniz.',
-                ),
-                _buildFaqTile(
-                  context,
-                  title: 'Konum izni ve gizlilik',
-                  content: 'Konum bilginiz yalnızca yakınınızdaki kişileri keşfetmeniz için kullanılır ve tam adresiniz diğer kullanıcılarla asla paylaşılmaz.',
-                ),
-
-                const SizedBox(height: 24),
-                ElevatedButton(
-                  onPressed: () => Navigator.pop(bottomSheetContext),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size(double.infinity, 50),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                  ),
-                  child: Text('TAMAM', style: GoogleFonts.outfit(fontWeight: FontWeight.w900, fontSize: 14)),
-                ),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         );
       },
     );

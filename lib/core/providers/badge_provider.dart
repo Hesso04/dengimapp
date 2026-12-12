@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -11,16 +12,53 @@ class BadgeProvider extends ChangeNotifier {
   int _matchCount = 0;
   int _likeCount = 0;
 
+  StreamSubscription<User?>? _authSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _chatSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _matchSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _likeSub;
+  String? _listeningUid;
+
   int get chatBadge => _chatUnreadCount;
   int get likesBadge => _matchCount + _likeCount;
   int get totalBadges => chatBadge + likesBadge;
 
   void initialize() {
-    final uid = _auth.currentUser?.uid;
-    if (uid == null) return;
+    _authSub?.cancel();
+    _authSub = _auth.authStateChanges().listen((user) {
+      if (user == null) {
+        _clearListeners();
+      } else if (_listeningUid != user.uid) {
+        _attachUserListeners(user.uid);
+      }
+    });
 
-    // Listen to unread messages (conversations collection with unreadCount or unreadCounts map)
-    _firestore
+    final currentUid = _auth.currentUser?.uid;
+    if (currentUid != null && _listeningUid != currentUid) {
+      _attachUserListeners(currentUid);
+    }
+  }
+
+  void _clearListeners() {
+    _chatSub?.cancel();
+    _matchSub?.cancel();
+    _likeSub?.cancel();
+    _chatSub = null;
+    _matchSub = null;
+    _likeSub = null;
+    _listeningUid = null;
+    _chatUnreadCount = 0;
+    _matchCount = 0;
+    _likeCount = 0;
+    notifyListeners();
+  }
+
+  void _attachUserListeners(String uid) {
+    _chatSub?.cancel();
+    _matchSub?.cancel();
+    _likeSub?.cancel();
+    _listeningUid = uid;
+
+    _chatSub = _firestore
         .collection('conversations')
         .where('userIds', arrayContains: uid)
         .snapshots()
@@ -31,7 +69,7 @@ class BadgeProvider extends ChangeNotifier {
         final deletedFor = List<String>.from(data['deletedFor'] ?? []);
         if (deletedFor.contains(uid)) continue;
 
-        final unreadMap = (data['unreadCount'] ?? data['unreadCounts']) as Map<String, dynamic>?;
+        final unreadMap = (data['unreadCounts'] ?? data['unreadCount']) as Map<String, dynamic>?;
         if (unreadMap != null) {
           final count = (unreadMap[uid] as num?)?.toInt() ?? 0;
           if (count > 0) {
@@ -45,8 +83,7 @@ class BadgeProvider extends ChangeNotifier {
       LogService.e("Badge Provider: Chat listener error", e);
     });
 
-    // Listen to new matches (unseen ones)
-    _firestore
+    _matchSub = _firestore
         .collection('matches')
         .where('userIds', arrayContains: uid)
         .snapshots()
@@ -60,8 +97,7 @@ class BadgeProvider extends ChangeNotifier {
       LogService.e("Badge Provider: Match listener error", e);
     });
 
-    // Listen to new likes
-    _firestore
+    _likeSub = _firestore
         .collection('users')
         .doc(uid)
         .collection('likes')
@@ -81,12 +117,19 @@ class BadgeProvider extends ChangeNotifier {
 
     try {
       await _firestore.collection('conversations').doc(conversationId).update({
+        'unreadCounts.$uid': 0,
         'unreadCount.$uid': 0,
-        'readBy': FieldValue.arrayUnion([uid]),
       });
     } catch (e) {
       LogService.e("Failed to mark chat as read", e);
     }
+  }
+
+  @override
+  void dispose() {
+    _clearListeners();
+    _authSub?.cancel();
+    super.dispose();
   }
 
   void markMatchesAsViewed() async {

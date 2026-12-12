@@ -78,11 +78,13 @@ class NotificationService {
         LogService.w("FCM Token fetch warning: $e");
       }
       
+      await _tokenSubscription?.cancel();
       _tokenSubscription = _fcm.onTokenRefresh.listen((token) {
         ProfileService().updateFcmToken(token);
       });
 
       // 4. Foreground FCM Listener
+      await _messageSubscription?.cancel();
       _messageSubscription = FirebaseMessaging.onMessage.listen((RemoteMessage message) {
         LogService.i('FCM Received: ${message.notification?.title}');
         
@@ -112,6 +114,7 @@ class NotificationService {
       });
 
       // Handle when app is opened via FCM tap from background
+      await _messageOpenedSubscription?.cancel();
       _messageOpenedSubscription = FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
         _handleNotificationClick(jsonEncode(message.data));
       });
@@ -140,16 +143,24 @@ class NotificationService {
         .doc(user.uid)
         .collection('notifications')
         .orderBy('createdAt', descending: true)
+        .limit(50)
         .snapshots()
         .listen((snapshot) {
       for (var change in snapshot.docChanges) {
         if (change.type == DocumentChangeType.added) {
           final data = change.doc.data();
           if (data != null && data['isRead'] == false && data['isNotified'] != true) {
+            final nestedData = data['data'] is Map ? Map<String, dynamic>.from(data['data'] as Map) : <String, dynamic>{};
             _showLocalNotification(
               id: change.doc.id.hashCode,
               title: data['title'] ?? 'Yeni Bildirim',
               body: data['body'] ?? '',
+              payload: jsonEncode({
+                ...nestedData,
+                'type': data['type'],
+                'chatId': data['chatId'] ?? nestedData['chatId'],
+                'senderId': data['senderId'] ?? nestedData['senderId'],
+              }),
             );
             
             // Mark the corresponding message as delivered
@@ -191,7 +202,6 @@ class NotificationService {
       playSound: true,
       enableVibration: true,
       showWhen: true,
-      fullScreenIntent: true,
       visibility: NotificationVisibility.public,
       category: AndroidNotificationCategory.message,
     );
@@ -229,7 +239,12 @@ class NotificationService {
             ),
           );
         } else if (type == 'match' || type == 'like') {
-          MainScaffold.navigateToTab(1);
+          final ctx = navigatorKey.currentContext;
+          if (ctx != null) {
+            MainScaffold.navigateToTabByName(ctx, 'likes');
+          } else {
+            MainScaffold.navigateToTab(2);
+          }
         }
       }
     } catch(e) {

@@ -14,8 +14,10 @@ const pageTitles: Record<string, string> = {
     '/admin/reports': 'Raporlar & Şikayetler',
     '/admin/premium': 'Premium Yönetimi',
     '/admin/analytics': 'Analitik & Raporlama',
+    '/admin/promotions': 'Promosyon Kodları',
+    '/admin/deletion-requests': 'Hesap Silme Talepleri',
     '/admin/notifications': 'Bildirim Merkezi',
-    '/admin/resources': 'İçerik & Kaynak Yönetimi',
+    '/admin/resources': 'Vitrin & Kaynak Yönetimi',
     '/admin/support': 'Destek Sistemi',
     '/admin/settings': 'Ayarlar',
 };
@@ -37,7 +39,7 @@ export function Header() {
         };
 
         fetchSystemCounts();
-        const interval = setInterval(fetchSystemCounts, 30000); // 30 sn periyodik kontrol
+        const interval = setInterval(fetchSystemCounts, 300000); // 5 dk periyodik kontrol
         return () => clearInterval(interval);
     }, []);
 

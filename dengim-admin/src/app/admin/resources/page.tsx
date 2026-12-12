@@ -8,13 +8,13 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { cn } from '@/lib/utils';
-import { ResourceService, type AppResources } from '@/services/resourceService';
+import { ResourceService, DEFAULT_RESOURCES, type AppResources } from '@/services/resourceService';
 
 export default function ResourcesPage() {
-    const [resources, setResources] = useState<AppResources | null>(null);
+    const [resources, setResources] = useState<AppResources>(DEFAULT_RESOURCES);
     const [isLoading, setIsLoading] = useState(true);
     const [isSaving, setIsSaving] = useState(false);
-    const [activeTab, setActiveTab] = useState('legal');
+    const [activeTab, setActiveTab] = useState<'storefront' | 'legal' | 'support' | 'system'>('storefront');
 
     useEffect(() => {
         const fetchResources = async () => {
@@ -31,22 +31,20 @@ export default function ResourcesPage() {
     }, []);
 
     const handleSave = async () => {
-        if (!resources) return;
         setIsSaving(true);
         try {
             await ResourceService.updateResources(resources);
-            alert('Kaynaklar başarıyla güncellendi!');
-        } catch (error) {
+            alert('Tüm web vitrin ve kaynak ayarları başarıyla yayınlandı!');
+        } catch (error: any) {
             console.error('Error saving resources:', error);
-            alert('Hata oluştu!');
+            alert(error?.message || 'Kayıt sırasında hata oluştu!');
         } finally {
             setIsSaving(false);
         }
     };
 
     const updateField = (field: keyof AppResources, value: any) => {
-        if (!resources) return;
-        setResources({ ...resources, [field]: value });
+        setResources((prev) => ({ ...prev, [field]: value }));
     };
 
     if (isLoading) {
@@ -61,10 +59,11 @@ export default function ResourcesPage() {
     }
 
     const tabs = [
+        { id: 'storefront', label: 'Web Vitrin & Yeni Yıl', icon: 'storefront' },
         { id: 'legal', label: 'Yasal / Dökümanlar', icon: 'description' },
         { id: 'support', label: 'Destek & İletişim', icon: 'contact_support' },
         { id: 'system', label: 'Sistem & Uygulama', icon: 'phonelink_setup' },
-    ];
+    ] as const;
 
     return (
         <div className="flex min-h-screen bg-background-dark">
@@ -74,20 +73,21 @@ export default function ResourcesPage() {
                 <main className="flex-1 overflow-y-auto p-4 md:p-6 pb-24 md:pb-6 custom-scrollbar">
                     <div className="max-w-4xl mx-auto">
                         <div className="mb-6">
-                            <h2 className="text-2xl font-bold text-white">Kaynak Yönetimi</h2>
-                            <p className="text-slate-400 text-sm">Uygulama içi dinamik metinler, URL'ler ve sistem kaynakları</p>
+                            <h2 className="text-2xl font-bold text-white">Vitrin & Kaynak Yönetimi</h2>
+                            <p className="text-slate-400 text-sm">
+                                dengim.app web sitesi Play Store/App Store linkleri, Yeni Yıl teması ve uygulama içi kaynaklar
+                            </p>
                         </div>
 
-                        {/* Tabs */}
                         <div className="flex gap-2 mb-6 overflow-x-auto pb-2 scrollbar-hide">
                             {tabs.map((tab) => (
                                 <button
                                     key={tab.id}
                                     onClick={() => setActiveTab(tab.id)}
                                     className={cn(
-                                        'flex items-center gap-2 px-6 py-3 rounded-2xl text-sm font-medium transition-all shrink-0',
+                                        'flex items-center gap-2 px-5 py-3 rounded-2xl text-sm font-medium transition-all shrink-0',
                                         activeTab === tab.id
-                                            ? 'bg-primary text-black'
+                                            ? 'bg-primary text-black font-bold'
                                             : 'bg-white/5 text-white/60 hover:bg-white/10'
                                     )}
                                 >
@@ -97,150 +97,301 @@ export default function ResourcesPage() {
                             ))}
                         </div>
 
-                        {resources && (
-                            <div className="space-y-6">
-                                {/* Legal Section */}
-                                {activeTab === 'legal' && (
-                                    <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
-                                        <Card glass className="space-y-4">
-                                            <h3 className="text-lg font-bold text-white mb-2 italic">Yasal Bağlantılar</h3>
-                                            <div className="space-y-4">
-                                                <Input
-                                                    label="Gizlilik Sözleşmesi URL"
-                                                    value={resources.privacyPolicyUrl}
-                                                    onChange={(e) => updateField('privacyPolicyUrl', e.target.value)}
-                                                    placeholder="https://..."
-                                                />
-                                                <Input
-                                                    label="Kullanım Koşulları (EULA) URL"
-                                                    value={resources.termsOfServiceUrl}
-                                                    onChange={(e) => updateField('termsOfServiceUrl', e.target.value)}
-                                                    placeholder="https://..."
-                                                />
-                                            </div>
-                                        </Card>
-                                    </div>
-                                )}
-
-                                {/* Support Section */}
-                                {activeTab === 'support' && (
-                                    <div className="animate-in fade-in slide-in-from-bottom-2 duration-300 space-y-6">
-                                        <Card glass className="space-y-4">
-                                            <h3 className="text-lg font-bold text-white mb-2 italic">İletişim Bilgileri</h3>
-                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                                <Input
-                                                    label="Destek E-posta"
-                                                    value={resources.supportEmail}
-                                                    onChange={(e) => updateField('supportEmail', e.target.value)}
-                                                    placeholder="admin@dengim.space"
-                                                />
-                                                <Input
-                                                    label="WhatsApp Destek"
-                                                    value={resources.whatsappNumber}
-                                                    onChange={(e) => updateField('whatsappNumber', e.target.value)}
-                                                    placeholder="+905..."
-                                                />
-                                            </div>
-                                        </Card>
-
-                                        <Card glass className="space-y-4">
-                                            <h3 className="text-lg font-bold text-white mb-2 italic">Sosyal Medya</h3>
-                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                                <Input
-                                                    label="Instagram URL"
-                                                    value={resources.instagramUrl}
-                                                    onChange={(e) => updateField('instagramUrl', e.target.value)}
-                                                />
-                                                <Input
-                                                    label="Twitter/X URL"
-                                                    value={resources.twitterUrl}
-                                                    onChange={(e) => updateField('twitterUrl', e.target.value)}
-                                                />
-                                            </div>
-                                        </Card>
-                                    </div>
-                                )}
-
-                                {/* System Section */}
-                                {activeTab === 'system' && (
-                                    <div className="animate-in fade-in slide-in-from-bottom-2 duration-300 space-y-6">
-                                        <Card glass className="space-y-4">
-                                            <h3 className="text-lg font-bold text-white mb-2 italic">Versiyon & Hoş Geldiniz</h3>
-                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                                <Input
-                                                    label="Yayındaki Versiyon"
-                                                    value={resources.appVersion}
-                                                    onChange={(e) => updateField('appVersion', e.target.value)}
-                                                />
-                                                <div className="flex flex-col gap-2">
-                                                    <label className="text-sm font-medium text-white/70">Zorunlu Güncelleme</label>
-                                                    <button
-                                                        onClick={() => updateField('forceUpdate', !resources.forceUpdate)}
-                                                        className={cn(
-                                                            'h-10 px-4 rounded-xl text-sm font-bold transition-all border',
-                                                            resources.forceUpdate
-                                                                ? 'bg-rose-500/20 text-rose-500 border-rose-500/30'
-                                                                : 'bg-white/5 text-white/50 border-white/10'
-                                                        )}
-                                                    >
-                                                        {resources.forceUpdate ? 'AKTİF (Kullanıcı güncellemeye zorlanır)' : 'PASİF'}
-                                                    </button>
+                        <div className="space-y-6">
+                            {activeTab === 'storefront' && (
+                                <div className="space-y-6">
+                                    {/* Yeni Yıl Konsepti Kontrol Kartı */}
+                                    <Card glass className="space-y-5 border-amber-500/20">
+                                        <div className="flex items-center justify-between gap-4">
+                                            <div className="flex items-center gap-3">
+                                                <div className="w-11 h-11 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
+                                                    <span className="material-symbols-outlined">ac_unit</span>
+                                                </div>
+                                                <div>
+                                                    <h3 className="text-lg font-bold text-white">Yeni Yıl Konsepti (dengim.app)</h3>
+                                                    <p className="text-xs text-white/50">
+                                                        Her yıl tek tıkla açıp kapatabilirsiniz. Yıl numarası otomatik güncellenir.
+                                                    </p>
                                                 </div>
                                             </div>
-                                            <Input
-                                                label="Hoş Geldiniz Mesajı"
-                                                value={resources.welcomeMessage}
-                                                onChange={(e) => updateField('welcomeMessage', e.target.value)}
-                                                multiline
-                                            />
-                                        </Card>
-
-                                        <Card glass className="space-y-4 border-rose-500/20">
-                                            <div className="flex items-center justify-between mb-2">
-                                                <h3 className="text-lg font-bold text-white italic">Bakım Modu</h3>
-                                                <button
-                                                    onClick={() => updateField('maintenanceMode', !resources.maintenanceMode)}
+                                            <button
+                                                type="button"
+                                                onClick={() => updateField('newYearThemeEnabled', !resources.newYearThemeEnabled)}
+                                                className={cn(
+                                                    'relative w-14 h-8 rounded-full transition-colors shrink-0',
+                                                    resources.newYearThemeEnabled ? 'bg-amber-500' : 'bg-white/20'
+                                                )}
+                                            >
+                                                <span
                                                     className={cn(
-                                                        'relative w-14 h-8 rounded-full transition-colors',
-                                                        resources.maintenanceMode ? 'bg-rose-500' : 'bg-white/20'
+                                                        'absolute top-1 w-6 h-6 rounded-full bg-white shadow-lg transition-transform',
+                                                        resources.newYearThemeEnabled ? 'left-7' : 'left-1'
+                                                    )}
+                                                />
+                                            </button>
+                                        </div>
+
+                                        <div className="flex items-center justify-between p-4 bg-white/5 rounded-xl border border-white/10">
+                                            <div>
+                                                <p className="text-sm font-bold text-white">Kar Yağışı Animasyonu</p>
+                                                <p className="text-xs text-white/40">Web sitesinde yumuşak, göz yormayan kar efekti</p>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => updateField('newYearSnowEnabled', !resources.newYearSnowEnabled)}
+                                                disabled={!resources.newYearThemeEnabled}
+                                                className={cn(
+                                                    'relative w-12 h-6 rounded-full transition-colors disabled:opacity-40',
+                                                    resources.newYearSnowEnabled ? 'bg-emerald-500' : 'bg-white/20'
+                                                )}
+                                            >
+                                                <span
+                                                    className={cn(
+                                                        'absolute top-1 w-4 h-4 rounded-full bg-white transition-transform',
+                                                        resources.newYearSnowEnabled ? 'left-7' : 'left-1'
+                                                    )}
+                                                />
+                                            </button>
+                                        </div>
+
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                            <Input
+                                                label="Yeni Yıl Mesajı (TR)"
+                                                value={resources.newYearBannerText}
+                                                onChange={(e) => updateField('newYearBannerText', e.target.value)}
+                                                placeholder="Mutlu Yıllar! Yeni yılda ruh eşini bul."
+                                            />
+                                            <Input
+                                                label="New Year Message (EN)"
+                                                value={resources.newYearBannerTextEn}
+                                                onChange={(e) => updateField('newYearBannerTextEn', e.target.value)}
+                                                placeholder="Happy New Year! Find your soulmate this year."
+                                            />
+                                        </div>
+                                    </Card>
+
+                                    {/* Mağaza Linkleri (Vitrin) */}
+                                    <Card glass className="space-y-5">
+                                        <h3 className="text-lg font-bold text-white">Mağaza İndirme Bağlantıları (dengim.app)</h3>
+
+                                        <div className="p-4 bg-white/5 rounded-xl border border-white/10 space-y-3">
+                                            <div className="flex items-center justify-between">
+                                                <span className="text-sm font-bold text-white">Google Play Store Butonu</span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => updateField('playStoreEnabled', !resources.playStoreEnabled)}
+                                                    className={cn(
+                                                        'px-3 py-1 rounded-lg text-xs font-bold',
+                                                        resources.playStoreEnabled
+                                                            ? 'bg-emerald-500/20 text-emerald-400'
+                                                            : 'bg-white/10 text-white/50'
                                                     )}
                                                 >
-                                                    <span className={cn(
-                                                        'absolute top-1 w-6 h-6 rounded-full bg-white shadow-lg transition-transform',
-                                                        resources.maintenanceMode ? 'left-7' : 'left-1'
-                                                    )} />
+                                                    {resources.playStoreEnabled ? 'Aktif (Linke Gider)' : 'Pasif (Yakında Modalı)'}
                                                 </button>
                                             </div>
-                                            <p className="text-xs text-white/50 -mt-2 mb-4">Aktif edildiğinde tüm kullanıcılar uygulama girişinde bakım mesajını görür.</p>
                                             <Input
-                                                label="Bakım Mesajı"
-                                                value={resources.maintenanceMessage}
-                                                onChange={(e) => updateField('maintenanceMessage', e.target.value)}
-                                                multiline
-                                                disabled={!resources.maintenanceMode}
+                                                label="Google Play Store URL"
+                                                value={resources.playStoreUrl}
+                                                onChange={(e) => updateField('playStoreUrl', e.target.value)}
+                                                placeholder="https://play.google.com/store/apps/details?id=dengim.kim"
                                             />
-                                        </Card>
-                                    </div>
-                                )}
+                                        </div>
 
-                                {/* Save Button */}
-                                <div className="pt-4">
-                                    <Button
-                                        className="w-full h-14 bg-primary text-black font-bold text-lg rounded-2xl shadow-lg shadow-primary/20 hover:scale-[1.02] active:scale-[0.98] transition-all"
-                                        onClick={handleSave}
-                                        disabled={isSaving}
-                                    >
-                                        <span className="material-symbols-outlined mr-2">
-                                            {isSaving ? 'sync' : 'save'}
-                                        </span>
-                                        {isSaving ? 'Kaydediliyor...' : 'Tüm Değişiklikleri Yayınla'}
-                                    </Button>
-                                    <p className="text-center text-[10px] text-white/30 mt-3 italic">
-                                        * Kaydedilen değişiklikler tüm kullanıcılarda anında güncellenir.
-                                    </p>
+                                        <div className="p-4 bg-white/5 rounded-xl border border-white/10 space-y-3">
+                                            <div className="flex items-center justify-between">
+                                                <span className="text-sm font-bold text-white">Apple App Store Butonu</span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => updateField('appStoreEnabled', !resources.appStoreEnabled)}
+                                                    className={cn(
+                                                        'px-3 py-1 rounded-lg text-xs font-bold',
+                                                        resources.appStoreEnabled
+                                                            ? 'bg-emerald-500/20 text-emerald-400'
+                                                            : 'bg-white/10 text-white/50'
+                                                    )}
+                                                >
+                                                    {resources.appStoreEnabled ? 'Aktif (Linke Gider)' : 'Pasif (Yakında Modalı)'}
+                                                </button>
+                                            </div>
+                                            <Input
+                                                label="App Store URL"
+                                                value={resources.appStoreUrl}
+                                                onChange={(e) => updateField('appStoreUrl', e.target.value)}
+                                                placeholder="https://apps.apple.com/app/..."
+                                            />
+                                        </div>
+                                    </Card>
+
+                                    {/* İsteğe Bağlı Duyuru Bandı */}
+                                    <Card glass className="space-y-4">
+                                        <div className="flex items-center justify-between">
+                                            <div>
+                                                <h3 className="text-base font-bold text-white">Ek Web Duyuru Bandı</h3>
+                                                <p className="text-xs text-white/40">Yeni yıl dışında özel duyuru göstermek isterseniz</p>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => updateField('webAnnouncementEnabled', !resources.webAnnouncementEnabled)}
+                                                className={cn(
+                                                    'relative w-12 h-6 rounded-full transition-colors',
+                                                    resources.webAnnouncementEnabled ? 'bg-primary' : 'bg-white/20'
+                                                )}
+                                            >
+                                                <span
+                                                    className={cn(
+                                                        'absolute top-1 w-4 h-4 rounded-full bg-white transition-transform',
+                                                        resources.webAnnouncementEnabled ? 'left-7' : 'left-1'
+                                                    )}
+                                                />
+                                            </button>
+                                        </div>
+                                        <Input
+                                            label="Duyuru Metni"
+                                            value={resources.webAnnouncementText}
+                                            onChange={(e) => updateField('webAnnouncementText', e.target.value)}
+                                            placeholder="Örn: DENGİM v1.3.6 yayında!"
+                                        />
+                                    </Card>
                                 </div>
+                            )}
+
+                            {activeTab === 'legal' && (
+                                <Card glass className="space-y-4">
+                                    <h3 className="text-lg font-bold text-white mb-2">Yasal Bağlantılar</h3>
+                                    <div className="space-y-4">
+                                        <Input
+                                            label="Gizlilik Sözleşmesi URL"
+                                            value={resources.privacyPolicyUrl}
+                                            onChange={(e) => updateField('privacyPolicyUrl', e.target.value)}
+                                            placeholder="https://dengim.app/privacy"
+                                        />
+                                        <Input
+                                            label="Kullanım Koşulları (EULA) URL"
+                                            value={resources.termsOfServiceUrl}
+                                            onChange={(e) => updateField('termsOfServiceUrl', e.target.value)}
+                                            placeholder="https://dengim.app/terms"
+                                        />
+                                    </div>
+                                </Card>
+                            )}
+
+                            {activeTab === 'support' && (
+                                <div className="space-y-6">
+                                    <Card glass className="space-y-4">
+                                        <h3 className="text-lg font-bold text-white mb-2">İletişim Bilgileri</h3>
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                            <Input
+                                                label="Destek E-posta"
+                                                value={resources.supportEmail}
+                                                onChange={(e) => updateField('supportEmail', e.target.value)}
+                                                placeholder="support@dengim.app"
+                                            />
+                                            <Input
+                                                label="WhatsApp Destek"
+                                                value={resources.whatsappNumber}
+                                                onChange={(e) => updateField('whatsappNumber', e.target.value)}
+                                                placeholder="+905..."
+                                            />
+                                        </div>
+                                    </Card>
+
+                                    <Card glass className="space-y-4">
+                                        <h3 className="text-lg font-bold text-white mb-2">Sosyal Medya</h3>
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                            <Input
+                                                label="Instagram URL"
+                                                value={resources.instagramUrl}
+                                                onChange={(e) => updateField('instagramUrl', e.target.value)}
+                                            />
+                                            <Input
+                                                label="Twitter/X URL"
+                                                value={resources.twitterUrl}
+                                                onChange={(e) => updateField('twitterUrl', e.target.value)}
+                                            />
+                                        </div>
+                                    </Card>
+                                </div>
+                            )}
+
+                            {activeTab === 'system' && (
+                                <div className="space-y-6">
+                                    <Card glass className="space-y-4">
+                                        <h3 className="text-lg font-bold text-white mb-2">Versiyon & Hoş Geldiniz</h3>
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                            <Input
+                                                label="Yayındaki Versiyon"
+                                                value={resources.appVersion}
+                                                onChange={(e) => updateField('appVersion', e.target.value)}
+                                            />
+                                            <div className="flex flex-col gap-2">
+                                                <label className="text-sm font-medium text-white/70">Zorunlu Güncelleme</label>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => updateField('forceUpdate', !resources.forceUpdate)}
+                                                    className={cn(
+                                                        'h-10 px-4 rounded-xl text-sm font-bold transition-all border',
+                                                        resources.forceUpdate
+                                                            ? 'bg-rose-500/20 text-rose-500 border-rose-500/30'
+                                                            : 'bg-white/5 text-white/50 border-white/10'
+                                                    )}
+                                                >
+                                                    {resources.forceUpdate ? 'AKTİF (Kullanıcı güncellemeye zorlanır)' : 'PASİF'}
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <Input
+                                            label="Hoş Geldiniz Mesajı"
+                                            value={resources.welcomeMessage}
+                                            onChange={(e) => updateField('welcomeMessage', e.target.value)}
+                                            multiline
+                                        />
+                                    </Card>
+
+                                    <Card glass className="space-y-4 border-rose-500/20">
+                                        <div className="flex items-center justify-between mb-2">
+                                            <h3 className="text-lg font-bold text-white">Bakım Modu</h3>
+                                            <button
+                                                type="button"
+                                                onClick={() => updateField('maintenanceMode', !resources.maintenanceMode)}
+                                                className={cn(
+                                                    'relative w-14 h-8 rounded-full transition-colors',
+                                                    resources.maintenanceMode ? 'bg-rose-500' : 'bg-white/20'
+                                                )}
+                                            >
+                                                <span
+                                                    className={cn(
+                                                        'absolute top-1 w-6 h-6 rounded-full bg-white shadow-lg transition-transform',
+                                                        resources.maintenanceMode ? 'left-7' : 'left-1'
+                                                    )}
+                                                />
+                                            </button>
+                                        </div>
+                                        <p className="text-xs text-white/50 -mt-2 mb-4">
+                                            Aktif edildiğinde tüm kullanıcılar uygulama girişinde bakım mesajını görür.
+                                        </p>
+                                        <Input
+                                            label="Bakım Mesajı"
+                                            value={resources.maintenanceMessage}
+                                            onChange={(e) => updateField('maintenanceMessage', e.target.value)}
+                                            multiline
+                                            disabled={!resources.maintenanceMode}
+                                        />
+                                    </Card>
+                                </div>
+                            )}
+
+                            <div className="pt-4">
+                                <Button
+                                    className="w-full h-14 bg-primary text-black font-bold text-lg rounded-2xl shadow-lg shadow-primary/20 hover:scale-[1.01] active:scale-[0.99] transition-all"
+                                    onClick={handleSave}
+                                    disabled={isSaving}
+                                >
+                                    <span className="material-symbols-outlined mr-2">{isSaving ? 'sync' : 'save'}</span>
+                                    {isSaving ? 'Kaydediliyor...' : 'Tüm Değişiklikleri Yayınla'}
+                                </Button>
                             </div>
-                        )}
+                        </div>
                     </div>
                 </main>
                 <BottomNav />

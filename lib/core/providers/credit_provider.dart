@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../services/credit_service.dart';
-import '../../features/auth/services/discovery_service.dart';
 import '../utils/log_service.dart';
 
 /// Kredi bakiyesini ve streak bilgisini yöneten Provider
@@ -55,10 +54,15 @@ class CreditProvider extends ChangeNotifier {
     try {
       // Bakiye stream'ini dinle
       _balanceSubscription?.cancel();
-      _balanceSubscription = _creditService.getBalanceStream().listen((balance) {
-        _balance = balance;
-        notifyListeners();
-      });
+      _balanceSubscription = _creditService.getBalanceStream().listen(
+        (balance) {
+          _balance = balance;
+          notifyListeners();
+        },
+        onError: (e) {
+          LogService.e("Balance stream error", e);
+        },
+      );
 
       // Streak bilgisini çek
       final streakInfo = await _creditService.getStreakInfo();
@@ -149,14 +153,8 @@ class CreditProvider extends ChangeNotifier {
   /// Super Like harca
   Future<bool> spendSuperLike() => spend(CreditService.costSuperLike, 'super_like');
 
-  /// Boost harca
-  Future<bool> spendBoost() async {
-    final success = await spend(CreditService.costBoost, 'boost');
-    if (success) {
-      await DiscoveryService().activateBoost();
-    }
-    return success;
-  }
+  /// Boost harca (Boost süresi sunucu tarafında spendCreditsAction ile tanımlanır)
+  Future<bool> spendBoost() => spend(CreditService.costBoost, 'boost');
 
   /// Beğenenleri gör harca
   Future<bool> spendSeeWhoLiked() => spend(CreditService.costSeeWhoLikedYou, 'see_who_liked');

@@ -278,10 +278,16 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bgColor = isDark ? const Color(0xFF090A0C) : AppColors.scaffold;
+    final appBarBg = isDark ? const Color(0xFF121418) : Colors.white;
+    final textColor = isDark ? Colors.white : Colors.black;
+    final borderColor = isDark ? Colors.white12 : const Color(0xFFEEEEEE);
+
     return Scaffold(
-      backgroundColor: const Color(0xFF090A0C),
+      backgroundColor: bgColor,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF121418),
+        backgroundColor: appBarBg,
         elevation: 0,
         leading: Padding(
           padding: const EdgeInsets.all(8.0),
@@ -299,7 +305,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           style: GoogleFonts.outfit(
             fontSize: 16,
             fontWeight: FontWeight.w900,
-            color: Colors.white,
+            color: textColor,
             letterSpacing: -0.5,
           ),
         ),
@@ -314,11 +320,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 decoration: BoxDecoration(
                   color: AppColors.primary,
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Color(0xFFEEEEEE), width: 1.0),
-                  boxShadow: [AppColors.neoShadowSmall],
+                  border: Border.all(color: borderColor, width: 1.0),
+                  boxShadow: isDark ? [] : [AppColors.neoShadowSmall],
                 ),
                 child: _isSaving
-                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black))
+                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                     : Text(
                         'KAYDET',
                         style: GoogleFonts.outfit(
@@ -333,7 +339,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
-          child: Container(color: Colors.black, height: 1),
+          child: Container(color: borderColor, height: 1),
         ),
       ),
       body: GestureDetector(

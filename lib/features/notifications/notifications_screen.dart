@@ -5,7 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../core/providers/user_provider.dart';
 import '../../core/theme/app_colors.dart';
 import '../chats/screens/chat_detail_screen.dart';
-import '../likes/likes_screen.dart';
+import '../main/main_scaffold.dart';
 import '../discover/user_profile_detail_screen.dart';
 
 class NotificationsScreen extends StatefulWidget {
@@ -79,6 +79,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             'announcementId': announcementDoc.id,
             'senderId': 'admin',
             'isRead': false,
+            'isNotified': true,
             'createdAt': data['createdAt'] ?? Timestamp.now(),
             'data': {
               'segment': data['segment'] ?? 'all',
@@ -382,30 +383,33 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   void _handleNotificationTap(BuildContext context, Map<String, dynamic> data) {
     final type = data['type'];
-    final payload = data['data'] as Map<String, dynamic>? ?? {};
-    final senderId = data['senderId'] ?? data['fromUid'];
+    final payload = data['data'] is Map ? Map<String, dynamic>.from(data['data'] as Map) : <String, dynamic>{};
+    final chatId = (data['chatId'] ?? payload['chatId']) as String?;
+    final senderId = (data['senderId'] ?? data['fromUid']) as String?;
 
     switch (type) {
       case 'announcement':
-        // Duyuru bildirimine tıklandığında özel bir şey yapmaya gerek yok
-        // İçerik zaten görünüyor
         break;
 
       case 'message':
+      case 'chat':
       case 'match':
       case 'story_reply':
-        if (payload['chatId'] != null) {
+        if (chatId != null && chatId.isNotEmpty) {
           Navigator.push(
             context,
             MaterialPageRoute(
               builder: (context) => ChatDetailScreen(
-                chatId: payload['chatId'],
+                chatId: chatId,
                 otherUserId: senderId ?? '',
-                otherUserName: payload['senderName'] ?? 'Kullanıcı',
-                otherUserAvatar: payload['senderAvatar'] ?? '',
+                otherUserName: payload['senderName'] ?? data['senderName'] ?? 'Kullanıcı',
+                otherUserAvatar: payload['senderAvatar'] ?? data['senderAvatar'] ?? '',
               ),
             ),
           );
+        } else if (type == 'match') {
+          Navigator.pop(context);
+          MainScaffold.navigateToTabByName(context, 'likes');
         } else if (senderId != null && senderId != 'admin') {
           Navigator.push(
             context,
@@ -415,10 +419,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         break;
 
       case 'like':
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const LikesScreen()),
-        );
+        Navigator.pop(context);
+        MainScaffold.navigateToTabByName(context, 'likes');
         break;
 
       case 'story_like':

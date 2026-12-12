@@ -50,7 +50,7 @@ export default function MediaBrowserPage() {
 
         setDeletingId(item.id);
         try {
-            const success = await MediaService.deleteMedia(item.fullPath, item.url);
+            const success = await MediaService.deleteMedia(item.fullPath, item.url, item.userId);
             if (success) {
                 setMediaItems(prev => prev.filter(m => m.id !== item.id));
                 if (selectedItem?.id === item.id) setSelectedItem(null);
@@ -234,7 +234,7 @@ export default function MediaBrowserPage() {
                                     {/* Item Footer */}
                                     <div className="p-3 bg-zinc-950 border-t border-zinc-800">
                                         <div className="flex items-center gap-2.5">
-                                            <Avatar src={item.userPhoto} name={item.userName} size="sm" />
+                                            <Avatar src={item.userPhoto || ''} name={item.userName || 'Kullanıcı'} size="sm" />
                                             <div className="min-w-0 flex-1">
                                                 <p className="text-xs font-bold text-zinc-100 truncate">{item.userName}</p>
                                                 <p className="text-[10px] text-zinc-400 truncate">
@@ -284,7 +284,7 @@ export default function MediaBrowserPage() {
 
                                     <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-zinc-950 p-4 rounded-2xl border border-zinc-800">
                                         <div className="flex items-center gap-3">
-                                            <Avatar src={selectedItem.userPhoto} name={selectedItem.userName} size="md" />
+                                            <Avatar src={selectedItem.userPhoto || ''} name={selectedItem.userName || 'Kullanıcı'} size="md" />
                                             <div>
                                                 <p className="font-bold text-white text-sm">{selectedItem.userName}</p>
                                                 <p className="text-xs text-zinc-400">{selectedItem.userEmail || selectedItem.userId}</p>

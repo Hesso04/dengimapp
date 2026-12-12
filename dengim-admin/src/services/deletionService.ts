@@ -1,24 +1,22 @@
-import { db } from "@/lib/firebase";
+import { db, functions } from "@/lib/firebase";
 import { DeletionRequest } from "@/types";
 import {
     collection,
     doc,
     getDocs,
     updateDoc,
-    deleteDoc,
     query,
     orderBy,
+    limit,
 } from "firebase/firestore";
+import { httpsCallable } from "firebase/functions";
 
 export class DeletionService {
     private static COLLECTION = "deletion_requests";
 
     static async getRequests(): Promise<DeletionRequest[]> {
         try {
-            const q = query(
-                collection(db, this.COLLECTION),
-                orderBy("requestedAt", "desc")
-            );
+            const q = query(collection(db, this.COLLECTION), orderBy("requestedAt", "desc"), limit(100));
             const snapshot = await getDocs(q);
 
             return snapshot.docs.map((docSnap) => {
@@ -26,7 +24,7 @@ export class DeletionService {
                 return {
                     id: docSnap.id,
                     userId: data.userId || docSnap.id,
-                    userName: data.userName || data.name || "Kullanıcı",
+                    userName: data.displayName || data.userName || data.name || "Kullanıcı",
                     userEmail: data.userEmail || data.email || "-",
                     requestedAt: data.requestedAt?.toDate ? data.requestedAt.toDate() : new Date(),
                     status: data.status || "pending",
@@ -42,20 +40,10 @@ export class DeletionService {
     static async approveDeletion(requestId: string, userId: string): Promise<boolean> {
         try {
             if (userId) {
-                // 1. Kullanıcının ana dokümanını ve ilişkili sohbet/beğenilerini sil
-                const userRef = doc(db, "users", userId);
-                try {
-                    await deleteDoc(userRef);
-                } catch (e) {
-                    await updateDoc(userRef, {
-                        status: "deleted",
-                        isDeleted: true,
-                        deletedAt: new Date(),
-                    });
-                }
+                const callable = httpsCallable(functions, "adminDeleteUser");
+                await callable({ userId });
             }
 
-            // 2. Silme talebini onaylandı durumuna getir
             const reqRef = doc(db, this.COLLECTION, requestId);
             await updateDoc(reqRef, {
                 status: "approved",

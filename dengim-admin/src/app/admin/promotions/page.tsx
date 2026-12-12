@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { Header } from '@/components/layout/Header';
+import { BottomNav } from '@/components/layout/BottomNav';
 import { PromoService } from '@/services/promoService';
 import { PromoCode } from '@/types';
 import { formatRelativeTime } from '@/lib/utils';
@@ -35,7 +36,7 @@ export default function PromotionsPage() {
         if (!code.trim()) return;
 
         setSubmitting(true);
-        const success = await PromoService.createPromoCode({
+        const result = await PromoService.createPromoCode({
             code: code.trim().toUpperCase(),
             creditAmount: Number(creditAmount),
             maxUses: Number(maxUses),
@@ -44,7 +45,7 @@ export default function PromotionsPage() {
 
         setSubmitting(false);
 
-        if (success) {
+        if (result.ok) {
             setIsModalOpen(false);
             setCode('');
             setCreditAmount('20');
@@ -52,7 +53,7 @@ export default function PromotionsPage() {
             setExpiresAt('');
             loadPromoCodes();
         } else {
-            alert('Promo kodu oluşturulurken bir hata oluştu.');
+            alert(result.error || 'Promo kodu oluşturulurken bir hata oluştu.');
         }
     };
 
@@ -205,6 +206,7 @@ export default function PromotionsPage() {
                     )}
 
                 </main>
+                <BottomNav />
             </div>
 
             {/* Yeni Promosyon Kodu Modalı */}

@@ -104,6 +104,32 @@ body {
   animation: slide-up 0.3s ease-out forwards;
 }
 
+@keyframes dengim-snowfall {
+  0% {
+    transform: translate3d(0, -5vh, 0);
+  }
+  50% {
+    transform: translate3d(18px, 50vh, 0);
+  }
+  100% {
+    transform: translate3d(-12px, 108vh, 0);
+  }
+}
+
+.dengim-snowflake {
+  animation-name: dengim-snowfall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dengim-snowflake {
+    animation: none;
+    display: none;
+  }
+}
+
 /* Gradient Overlays */
 .gradient-overlay {
   background: linear-gradient(to top, rgba(0, 0, 0, 0.8), transparent);

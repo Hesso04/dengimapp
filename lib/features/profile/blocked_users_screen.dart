@@ -115,15 +115,21 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bgColor = isDark ? AppColors.scaffoldDark : AppColors.scaffold;
+    final cardColor = isDark ? AppColors.cardDark : Colors.white;
+    final textColor = isDark ? Colors.white : Colors.black;
+    final borderColor = isDark ? Colors.white12 : const Color(0xFFEEEEEE);
+
     return Scaffold(
-      backgroundColor: const Color(0xFF090A0C),
+      backgroundColor: bgColor,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF121418),
+        backgroundColor: cardColor,
         elevation: 0,
         centerTitle: true,
-        shape: const Border(bottom: BorderSide(color: Colors.white10, width: 1.0)),
+        shape: Border(bottom: BorderSide(color: borderColor, width: 1.0)),
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 20),
+          icon: Icon(Icons.arrow_back_ios_new, color: textColor, size: 20),
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
@@ -132,7 +138,7 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
             fontSize: 20,
             fontWeight: FontWeight.w900,
             letterSpacing: -0.5,
-            color: Colors.white,
+            color: textColor,
           ),
         ),
       ),
@@ -141,8 +147,13 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
   }
 
   Widget _buildBody() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardColor = isDark ? AppColors.cardDark : Colors.white;
+    final textColor = isDark ? Colors.white : Colors.black;
+    final borderColor = isDark ? Colors.white12 : const Color(0xFFEEEEEE);
+
     if (_isLoading) {
-      return const Center(child: CircularProgressIndicator(color: Colors.black));
+      return Center(child: CircularProgressIndicator(color: AppColors.primary));
     }
 
     if (_error != null) {
@@ -150,16 +161,16 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text('BİR HATA OLUŞTU', style: GoogleFonts.outfit(fontWeight: FontWeight.w900, color: Colors.black)),
+            Text('BİR HATA OLUŞTU', style: GoogleFonts.outfit(fontWeight: FontWeight.w900, color: textColor)),
             const SizedBox(height: 16),
             ElevatedButton(
               onPressed: _loadBlockedUsers,
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primary,
-                foregroundColor: Colors.black,
+                foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
-                  side: BorderSide(color: Color(0xFFEEEEEE), width: 1.0),
+                  side: BorderSide(color: borderColor, width: 1.0),
                 ),
                 elevation: 0,
               ),
@@ -180,23 +191,23 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
               Container(
                 padding: const EdgeInsets.all(24),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: cardColor,
                   shape: BoxShape.circle,
-                  border: Border.all(color: Color(0xFFEEEEEE), width: 1.0),
-                  boxShadow: [AppColors.neoShadowSmall],
+                  border: Border.all(color: borderColor, width: 1.0),
+                  boxShadow: isDark ? [] : [AppColors.neoShadowSmall],
                 ),
-                child: const Icon(Icons.block, size: 48, color: Colors.black),
+                child: Icon(Icons.block, size: 48, color: textColor),
               ),
               const SizedBox(height: 32),
               Text(
                 'ENGELLENEN KİMSE YOK',
-                style: GoogleFonts.outfit(fontSize: 18, fontWeight: FontWeight.w900, color: Colors.black),
+                style: GoogleFonts.outfit(fontSize: 18, fontWeight: FontWeight.w900, color: textColor),
               ),
               const SizedBox(height: 12),
               Text(
                 'ENGELLEDİĞİNİZ KULLANICILAR BURADA LİSTELENİR.',
                 textAlign: TextAlign.center,
-                style: GoogleFonts.outfit(color: AppColors.textSecondary, fontWeight: FontWeight.w700),
+                style: GoogleFonts.outfit(color: isDark ? Colors.white70 : AppColors.textSecondary, fontWeight: FontWeight.w700),
               ),
             ],
           ),
@@ -206,7 +217,7 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
 
     return RefreshIndicator(
       onRefresh: _loadBlockedUsers,
-      color: Colors.black,
+      color: Colors.white,
       backgroundColor: AppColors.primary,
       child: ListView.builder(
         padding: const EdgeInsets.all(24),
@@ -217,6 +228,10 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
   }
 
   Widget _buildUserTile(UserProfile user) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardColor = isDark ? AppColors.cardDark : Colors.white;
+    final textColor = isDark ? Colors.white : Colors.black;
+    final borderColor = isDark ? Colors.white12 : const Color(0xFFEEEEEE);
     final photoUrl = user.photoUrls?.isNotEmpty == true
         ? user.photoUrls!.first
         : 'https://api.dicebear.com/7.x/avataaars/svg?seed=${user.uid}';
@@ -225,10 +240,10 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
       margin: const EdgeInsets.only(bottom: 16),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: cardColor,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Color(0xFFEEEEEE), width: 1.0),
-        boxShadow: [AppColors.neoShadowSmall],
+        border: Border.all(color: borderColor, width: 1.0),
+        boxShadow: isDark ? [] : [AppColors.neoShadowSmall],
       ),
       child: Row(
         children: [
@@ -238,14 +253,14 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
             height: 56,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              border: Border.all(color: Color(0xFFEEEEEE), width: 1.0),
+              border: Border.all(color: borderColor, width: 1.0),
             ),
             child: ClipOval(
               child: CachedNetworkImage(
                 imageUrl: photoUrl,
                 fit: BoxFit.cover,
-                placeholder: (_, __) => Container(color: AppColors.scaffold),
-                errorWidget: (_, __, ___) => const Icon(Icons.person, color: Colors.black),
+                placeholder: (_, __) => Container(color: isDark ? AppColors.surfaceDark : AppColors.scaffold),
+                errorWidget: (_, __, ___) => Icon(Icons.person, color: textColor),
               ),
             ),
           ),
@@ -262,7 +277,7 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
                   style: GoogleFonts.outfit(
                     fontSize: 16,
                     fontWeight: FontWeight.w900,
-                    color: Colors.black,
+                    color: textColor,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -292,7 +307,7 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
               decoration: BoxDecoration(
                 color: AppColors.primary,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Color(0xFFEEEEEE), width: 1.0),
+                border: Border.all(color: borderColor, width: 1.0),
               ),
               child: Text(
                 'KALDIR',

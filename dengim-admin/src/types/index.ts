@@ -16,11 +16,16 @@ export interface User {
     interests?: string[];
     status: 'active' | 'banned' | 'deleted' | 'pending' | 'verified' | 'suspended';
     isPremium: boolean;
-    premiumTier?: 'basic' | 'gold' | 'platinum';
+    subscriptionTier?: 'free' | 'gold' | 'platinum';
+    premiumTier?: 'free' | 'basic' | 'gold' | 'platinum';
     premiumExpiry?: Date;
+    premiumExpiresAt?: Date;
     credits?: number;
-    authProvider?: 'google' | 'facebook' | 'phone' | 'email';
+    authProvider?: 'google' | 'facebook' | 'phone' | 'email' | 'apple';
     isVerified: boolean;
+    photoUrls?: string[];
+    banReason?: string;
+    banExpiresAt?: Date;
     relationshipGoal?: 'serious' | 'casual' | 'chat' | 'unsure' | string;
     reportCount: number;
     matchCount: number;

@@ -165,11 +165,36 @@ export default function ModerationPage() {
     const handleUpdateBio = async (userId: string, action: 'approve' | 'reject') => {
         try {
             if (action === 'reject') {
-                await UserService.updateUser(userId, { bio: '' });
+                await UserService.updateUser(userId, { bio: '', bioFlagged: false, flaggedReason: '' });
+            } else {
+                await UserService.updateUser(userId, { bioFlagged: false, flaggedReason: '' });
             }
             setPendingBios((prev: User[]) => prev.filter((u: User) => u.id !== userId));
         } catch (error) {
             alert('Hata oluştu');
+        }
+    };
+
+    const [bannedWordsText, setBannedWordsText] = useState('sik, siktir, amk, orospu, piç, whatsapp, bahis, kumar, eskort');
+    const [savingWords, setSavingWords] = useState(false);
+
+    useEffect(() => {
+        if (settings.bannedWords && settings.bannedWords.length > 0) {
+            setBannedWordsText(settings.bannedWords.join(', '));
+        }
+    }, [settings.bannedWords]);
+
+    const handleSaveBannedWords = async () => {
+        setSavingWords(true);
+        try {
+            const words = bannedWordsText.split(',').map((w) => w.trim().toLowerCase()).filter(Boolean);
+            await SettingsService.updateModerationSettings({ bannedWords: words });
+            setSettings((prev) => ({ ...prev, bannedWords: words }));
+            alert('Yasaklı kelime listesi güncellendi!');
+        } catch {
+            alert('Liste kaydedilirken hata oluştu.');
+        } finally {
+            setSavingWords(false);
         }
     };
 
@@ -522,12 +547,15 @@ export default function ModerationPage() {
                                         <div className="bg-surface-dark rounded-2xl border border-white/10 p-6">
                                             <h3 className="text-lg font-bold text-white mb-4">Yasaklı Kelime Listesi</h3>
                                             <textarea
-                                                className="w-full bg-white/5 border border-white/10 rounded-xl p-4 text-sm text-white/60 focus:border-primary outline-none min-h-[120px]"
-                                                placeholder="Virgül ile ayırarak kelimeleri girin... (örn: küfür1, küfür2, reklam)"
-                                                defaultValue="bahis, kumar, eskort, +905"
+                                                className="w-full bg-white/5 border border-white/10 rounded-xl p-4 text-sm text-white focus:border-primary outline-none min-h-[120px]"
+                                                placeholder="Virgül ile ayırarak kelimeleri girin..."
+                                                value={bannedWordsText}
+                                                onChange={(e) => setBannedWordsText(e.target.value)}
                                             />
                                             <div className="mt-4 flex justify-end">
-                                                <Button size="sm">Listeyi Güncelle</Button>
+                                                <Button size="sm" onClick={handleSaveBannedWords} loading={savingWords}>
+                                                    Listeyi Güncelle
+                                                </Button>
                                             </div>
                                         </div>
                                     </div>

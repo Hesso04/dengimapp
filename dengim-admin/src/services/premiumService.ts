@@ -2,20 +2,19 @@ import {
     collection,
     getDocs,
     getDoc,
+    getCountFromServer,
     doc,
     updateDoc,
     setDoc,
     query,
-    orderBy,
     limit,
     where,
-    Timestamp
+    increment,
+    Timestamp,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 
-// --- Premium Config (system/premium_config) ---
 export interface PremiumConfig {
-    // Fiyatlar (TRY)
     goldMonthlyPrice: number;
     goldQuarterlyPrice: number;
     goldYearlyPrice: number;
@@ -23,7 +22,6 @@ export interface PremiumConfig {
     platinumQuarterlyPrice: number;
     platinumYearlyPrice: number;
 
-    // Gold Limitleri
     goldDailyLikes: number;
     goldDailySuperLikes: number;
     goldMaxPhotos: number;
@@ -34,7 +32,6 @@ export interface PremiumConfig {
     goldAdvancedFilters: boolean;
     goldNoAds: boolean;
 
-    // Platinum Limitleri
     platinumDailyLikes: number;
     platinumDailySuperLikes: number;
     platinumMaxPhotos: number;
@@ -48,13 +45,11 @@ export interface PremiumConfig {
     platinumSeeWhoLikedYou: boolean;
     platinumPrioritySupport: boolean;
 
-    // Free Limitleri
     freeDailyLikes: number;
     freeDailySuperLikes: number;
     freeMaxPhotos: number;
     freeRewindsPerDay: number;
 
-    // Kredi Sistemi
     creditEnabled: boolean;
     creditPerAdWatch: number;
     creditDailyLogin: number;
@@ -111,11 +106,11 @@ const defaultConfig: PremiumConfig = {
     creditPerAdWatch: 5,
     creditDailyLogin: 3,
     creditStreakBonus: 2,
-    creditMaxAdsPerDay: 10,
-    creditCostSuperLike: 15,
-    creditCostBoost: 50,
-    creditCostSeeWhoLiked: 30,
-    creditCostUndoSwipe: 5,
+    creditMaxAdsPerDay: 5,
+    creditCostSuperLike: 5,
+    creditCostBoost: 25,
+    creditCostSeeWhoLiked: 15,
+    creditCostUndoSwipe: 3,
 };
 
 export const PremiumService = {
@@ -126,8 +121,6 @@ export const PremiumService = {
             if (snapshot.exists()) {
                 return { ...defaultConfig, ...snapshot.data() } as PremiumConfig;
             }
-            // İlk kez oluştur
-            await setDoc(docRef, defaultConfig);
             return defaultConfig;
         } catch (error) {
             console.error("Error fetching premium config:", error);
@@ -136,103 +129,92 @@ export const PremiumService = {
     },
 
     updateConfig: async (config: Partial<PremiumConfig>) => {
-        try {
-            const docRef = doc(db, SYSTEM_COLLECTION, PREMIUM_CONFIG_DOC);
-            await setDoc(docRef, { ...config, updatedAt: new Date() }, { merge: true });
-            return true;
-        } catch (error) {
-            console.error("Error updating premium config:", error);
-            throw error;
-        }
+        const docRef = doc(db, SYSTEM_COLLECTION, PREMIUM_CONFIG_DOC);
+        await setDoc(docRef, { ...config, updatedAt: new Date() }, { merge: true });
+        return true;
     },
 
-    // Kullanıcının premium tier bilgisini güncelle (admin upgrade/downgrade)
-    updateUserTier: async (userId: string, tier: 'free' | 'gold' | 'platinum', expiryDays?: number) => {
-        try {
-            const userRef = doc(db, "users", userId);
-            const updates: any = {
-                subscriptionTier: tier === 'free' ? null : tier,
-                isPremium: tier !== 'free',
-                updatedAt: new Date()
-            };
-            if (tier !== 'free' && expiryDays) {
-                const expiry = new Date();
-                expiry.setDate(expiry.getDate() + expiryDays);
-                updates.premiumExpiry = Timestamp.fromDate(expiry);
-            }
-            await updateDoc(userRef, updates);
-            return true;
-        } catch (error) {
-            console.error("Error updating user tier:", error);
-            throw error;
+    updateUserTier: async (userId: string, tier: "free" | "gold" | "platinum", expiryDays?: number) => {
+        const userRef = doc(db, "users", userId);
+        const updates: Record<string, any> = {
+            subscriptionTier: tier,
+            premiumTier: tier,
+            isPremium: tier !== "free",
+            updatedAt: new Date(),
+        };
+        if (tier !== "free" && expiryDays && expiryDays > 0) {
+            const expiry = new Date();
+            expiry.setDate(expiry.getDate() + expiryDays);
+            const ts = Timestamp.fromDate(expiry);
+            updates.premiumExpiry = ts;
+            updates.premiumExpiresAt = ts;
+        } else if (tier === "free") {
+            updates.premiumExpiry = null;
+            updates.premiumExpiresAt = null;
         }
+        await updateDoc(userRef, updates);
+        return true;
     },
 
-    // Kullanıcının kredi bakiyesini güncelle (admin adjust)
     adjustUserCredits: async (userId: string, amount: number, reason: string) => {
-        try {
-            const userRef = doc(db, "users", userId);
-            const userSnap = await getDoc(userRef);
-            const currentCredits = userSnap.data()?.credits || 0;
-            const newBalance = Math.max(0, currentCredits + amount);
+        const userRef = doc(db, "users", userId);
+        await updateDoc(userRef, {
+            credits: increment(amount),
+            updatedAt: new Date(),
+        });
 
-            await updateDoc(userRef, {
-                credits: newBalance,
-                updatedAt: new Date()
-            });
-
-            // İşlem geçmişine kaydet
-            const txRef = doc(collection(db, "users", userId, "credit_transactions"));
-            await setDoc(txRef, {
-                amount,
-                reason: `Admin: ${reason}`,
-                type: amount > 0 ? 'earn' : 'spend',
-                balance: newBalance,
-                createdAt: new Date()
-            });
-
-            return true;
-        } catch (error) {
-            console.error("Error adjusting credits:", error);
-            throw error;
-        }
+        const txRef = doc(collection(db, "users", userId, "credit_transactions"));
+        await setDoc(txRef, {
+            amount,
+            description: `Admin: ${reason}`,
+            type: amount >= 0 ? "admin_grant" : "admin_deduct",
+            createdAt: new Date(),
+        });
+        return true;
     },
 
-    // Premium istatistikler
     getStats: async () => {
         try {
             const usersRef = collection(db, "users");
-
-            const [goldSnap, platinumSnap, totalSnap] = await Promise.all([
-                getDocs(query(usersRef, where("subscriptionTier", "==", "gold"))),
-                getDocs(query(usersRef, where("subscriptionTier", "==", "platinum"))),
-                getDocs(query(usersRef, limit(1000)))
+            const [goldSnap, platinumSnap, creditSampleSnap] = await Promise.allSettled([
+                getCountFromServer(query(usersRef, where("subscriptionTier", "==", "gold"))),
+                getCountFromServer(query(usersRef, where("subscriptionTier", "==", "platinum"))),
+                getDocs(query(usersRef, where("credits", ">", 0), limit(250))),
             ]);
+
+            const goldCount = goldSnap.status === "fulfilled" ? goldSnap.value.data().count : 0;
+            const platinumCount = platinumSnap.status === "fulfilled" ? platinumSnap.value.data().count : 0;
 
             let totalCredits = 0;
             let totalCreditUsers = 0;
-            totalSnap.docs.forEach(d => {
-                const credits = d.data().credits || 0;
-                if (credits > 0) {
-                    totalCredits += credits;
-                    totalCreditUsers++;
-                }
-            });
+            if (creditSampleSnap.status === "fulfilled") {
+                creditSampleSnap.value.docs.forEach((d) => {
+                    const credits = d.data().credits || 0;
+                    if (credits > 0) {
+                        totalCredits += credits;
+                        totalCreditUsers++;
+                    }
+                });
+            }
 
             return {
-                goldCount: goldSnap.size,
-                platinumCount: platinumSnap.size,
-                totalPremium: goldSnap.size + platinumSnap.size,
+                goldCount,
+                platinumCount,
+                totalPremium: goldCount + platinumCount,
                 totalCreditsInCirculation: totalCredits,
                 avgCreditsPerUser: totalCreditUsers > 0 ? Math.round(totalCredits / totalCreditUsers) : 0,
-                creditUsers: totalCreditUsers
+                creditUsers: totalCreditUsers,
             };
         } catch (error) {
             console.error("Error fetching premium stats:", error);
             return {
-                goldCount: 0, platinumCount: 0, totalPremium: 0,
-                totalCreditsInCirculation: 0, avgCreditsPerUser: 0, creditUsers: 0
+                goldCount: 0,
+                platinumCount: 0,
+                totalPremium: 0,
+                totalCreditsInCirculation: 0,
+                avgCreditsPerUser: 0,
+                creditUsers: 0,
             };
         }
-    }
+    },
 };

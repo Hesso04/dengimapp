@@ -36,6 +36,7 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
   final TextEditingController _dayController = TextEditingController();
   final TextEditingController _monthController = TextEditingController();
   final TextEditingController _yearController = TextEditingController();
+  late final TextEditingController _referralController;
 
   // FocusNodes for birth date auto-advance
   final FocusNode _dayFocusNode = FocusNode();
@@ -81,6 +82,14 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    _referralController = TextEditingController(
+      text: widget.initialReferralCode?.trim().toUpperCase() ?? '',
+    );
+  }
+
+  @override
   void dispose() {
     _nameController.dispose();
     _countryController.dispose();
@@ -90,6 +99,7 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
     _dayController.dispose();
     _monthController.dispose();
     _yearController.dispose();
+    _referralController.dispose();
 
     _dayFocusNode.dispose();
     _monthFocusNode.dispose();
@@ -244,14 +254,18 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
         bio: _bioController.text.trim(),
         job: _jobController.text.trim(),
         education: _educationController.text.trim(),
-        referredByCode: widget.initialReferralCode,
+        referredByCode: _referralController.text.trim().isNotEmpty
+            ? _referralController.text.trim().toUpperCase()
+            : widget.initialReferralCode,
       );
 
       await _fetchAndSaveLocation();
       await userProvider.loadCurrentUser();
       if (mounted) {
         Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (context) => const MainScaffold()),
+          MaterialPageRoute(
+            builder: (context) => MainScaffold(key: MainScaffold.scaffoldKey),
+          ),
           (route) => false,
         );
       }
@@ -278,13 +292,17 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
         bio: _bioController.text.trim(),
         job: _jobController.text.trim(),
         education: '',
-        referredByCode: widget.initialReferralCode,
+        referredByCode: _referralController.text.trim().isNotEmpty
+            ? _referralController.text.trim().toUpperCase()
+            : widget.initialReferralCode,
       );
       await _fetchAndSaveLocation();
       await userProvider.loadCurrentUser();
       if (mounted) {
         Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (context) => const MainScaffold()),
+          MaterialPageRoute(
+            builder: (context) => MainScaffold(key: MainScaffold.scaffoldKey),
+          ),
           (route) => false,
         );
       }
@@ -695,7 +713,17 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
             isDark: isDark,
           ),
           _buildInterestsGrid(isDark, cardBgColor, textColor, borderColor),
-          const SizedBox(height: 28),
+          const SizedBox(height: 20),
+          _buildModernInput(
+            controller: _referralController,
+            label: 'REFERANS / DAVET KODU (İSTEĞE BAĞLI)',
+            placeholder: 'Varsa arkadaşının kodunu gir (+10 Kredi)',
+            isDark: isDark,
+            cardBgColor: cardBgColor,
+            textColor: textColor,
+            borderColor: borderColor,
+          ),
+          const SizedBox(height: 20),
           Center(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 32),

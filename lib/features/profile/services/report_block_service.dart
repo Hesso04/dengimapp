@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/services/block_service.dart';
 import '../../../core/utils/log_service.dart';
 
 /// Report & Block Service
@@ -32,15 +33,6 @@ class ReportBlockService {
         'createdAt': FieldValue.serverTimestamp(),
       });
 
-      // Şikayet sayısını artır (Hata alsa bile şikayet kaydedilsin)
-      try {
-        await _firestore.collection('users').doc(reportedUserId).update({
-          'reportCount': FieldValue.increment(1),
-        });
-      } catch (e) {
-        LogService.w('Could not increment report count for user $reportedUserId: $e');
-      }
-
       LogService.i('User reported: $reportedUserId by $currentUserId');
       return true;
     } catch (e) {
@@ -49,65 +41,11 @@ class ReportBlockService {
     }
   }
 
-  /// Kullanıcıyı engelle
-  Future<bool> blockUser(String blockedUserId) async {
-    final currentUserId = _auth.currentUser?.uid;
-    if (currentUserId == null) return false;
+  /// Kullanıcıyı engelle (Tek merkezi BlockService üzerinden)
+  Future<bool> blockUser(String blockedUserId) => BlockService().blockUser(blockedUserId);
 
-    try {
-      // Engelleme kaydı ekle (hem subcollection hem de ana blocks koleksiyonuna)
-      await _firestore
-          .collection('users')
-          .doc(currentUserId)
-          .collection('blocked_users')
-          .doc(blockedUserId)
-          .set({
-        'blockedAt': FieldValue.serverTimestamp(),
-      });
-
-      await _firestore.collection('blocks').doc('${currentUserId}_$blockedUserId').set({
-        'blockerId': currentUserId,
-        'blockedId': blockedUserId,
-        'blockedAt': FieldValue.serverTimestamp(),
-      });
-
-      // Kullanıcının engellenenler listesini güncelle
-      await _firestore.collection('users').doc(currentUserId).update({
-        'blockedUsers': FieldValue.arrayUnion([blockedUserId]),
-      });
-
-      LogService.i('User blocked: $blockedUserId by $currentUserId');
-      return true;
-    } catch (e) {
-      LogService.e('Error blocking user', e);
-      return false;
-    }
-  }
-
-  /// Kullanıcının engelini kaldır
-  Future<bool> unblockUser(String blockedUserId) async {
-    final currentUserId = _auth.currentUser?.uid;
-    if (currentUserId == null) return false;
-
-    try {
-      await _firestore
-          .collection('users')
-          .doc(currentUserId)
-          .collection('blocked_users')
-          .doc(blockedUserId)
-          .delete();
-
-      await _firestore.collection('users').doc(currentUserId).update({
-        'blockedUsers': FieldValue.arrayRemove([blockedUserId]),
-      });
-
-      LogService.i('User unblocked: $blockedUserId by $currentUserId');
-      return true;
-    } catch (e) {
-      LogService.e('Error unblocking user', e);
-      return false;
-    }
-  }
+  /// Kullanıcının engelini kaldır (Tek merkezi BlockService üzerinden)
+  Future<bool> unblockUser(String blockedUserId) => BlockService().unblockUser(blockedUserId);
 
   /// Kullanıcının engellenmiş olup olmadığını kontrol et
   Future<bool> isUserBlocked(String userId) async {
