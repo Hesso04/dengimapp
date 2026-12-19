@@ -49,11 +49,16 @@ class PremiumRequiredModal extends StatelessWidget {
     final borderColor = isDark ? const Color(0xFF262934) : const Color(0xFFEEEEEE);
 
     return Container(
-      padding: const EdgeInsets.all(32),
+      padding: EdgeInsets.fromLTRB(
+        24,
+        20,
+        24,
+        24 + MediaQuery.of(context).padding.bottom,
+      ),
       decoration: BoxDecoration(
         color: modalBg,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-        border: Border.all(color: borderColor, width: 2),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        border: Border(top: BorderSide(color: borderColor, width: 1)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -147,21 +152,21 @@ class PremiumRequiredModal extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF1F222A) : const Color(0xFFF7F8FA),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.primary, width: 2),
+                  color: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: textColor, width: 1.2),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(Icons.bolt_rounded, color: AppColors.primary, size: 22),
+                    Icon(Icons.bolt_rounded, color: textColor, size: 20),
                     const SizedBox(width: 8),
                     Text(
-                      '$creditCost KREDİ İLE KULLAN',
+                      '$creditCost Kredi ile Kullan',
                       style: GoogleFonts.outfit(
-                        fontWeight: FontWeight.w900,
-                        color: AppColors.primary,
-                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: textColor,
+                        fontSize: 14.5,
                       ),
                     ),
                   ],
@@ -182,19 +187,19 @@ class PremiumRequiredModal extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF6C63FF),
-                  borderRadius: BorderRadius.circular(16),
+                  color: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
+                  borderRadius: BorderRadius.circular(14),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(Icons.play_circle_filled_rounded, color: Colors.white, size: 22),
+                    Icon(Icons.play_circle_outline_rounded, color: textColor, size: 20),
                     const SizedBox(width: 8),
                     Text(
-                      'REKLAM İZLE & KREDİ KAZAN',
+                      'Reklam İzle & Kredi Kazan',
                       style: GoogleFonts.outfit(
-                        fontWeight: FontWeight.w900,
-                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        color: textColor,
                         fontSize: 14,
                       ),
                     ),

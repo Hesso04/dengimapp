@@ -209,15 +209,16 @@ class _VisitorsScreenState extends State<VisitorsScreen> {
           ),
         ),
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(4.0),
+          preferredSize: const Size.fromHeight(1.0),
           child: Container(
-            color: isDark ? Colors.white10 : Colors.black,
-            height: AppColors.neoBorderWidth,
+            color: isDark ? AppColors.borderDark : AppColors.borderLight,
+            height: 1.0,
           ),
         ),
       ),
       body: RefreshIndicator(
-        color: AppColors.primary,
+        color: elementColor,
+        backgroundColor: appBarBg,
         onRefresh: _loadVisitors,
         child: _isLoading
             ? Center(child: CircularProgressIndicator(color: elementColor, strokeWidth: 4))
@@ -339,7 +340,13 @@ class _VisitorCard extends StatelessWidget {
                 imageUrl: user.imageUrl,
                 fit: BoxFit.cover,
                 memCacheWidth: 250,
-                placeholder: (context, url) => Container(color: Colors.black12),
+                placeholder: (context, url) => Container(
+                  color: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
+                ),
+                errorWidget: (context, url, error) => Container(
+                  color: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
+                  child: Icon(Icons.person_outline_rounded, size: 42, color: isDark ? Colors.white24 : Colors.black26),
+                ),
               ),
               if (!isUnlocked)
                 BackdropFilter(

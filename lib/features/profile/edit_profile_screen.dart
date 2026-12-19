@@ -12,6 +12,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'dart:typed_data';
 import 'dart:io';
 import '../../core/services/audio_recorder_service.dart';
+import '../../core/constants/app_interests.dart';
 import '../../core/services/cloudinary_service.dart';
 
 class EditProfileScreen extends StatefulWidget {
@@ -42,11 +43,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   int _recordingDuration = 0;
   final AudioRecorderService _audioRecorder = AudioRecorderService();
 
-  final List<String> _allInterests = [
-    'Spor', 'Müzik', 'Sanat', 'Film', 'Okuma', 'Seyahat',
-    'Yeme-İçme', 'Fotoğrafçılık', 'Dans', 'Yoga', 'Oyun',
-    'Fitness', 'Moda', 'Doğa', 'Teknoloji', 'Girişimcilik',
-  ];
+  final List<String> _allInterests = AppInterests.all;
 
   String? _selectedRelationshipGoal;
   final List<Map<String, String>> _relationshipGoals = [
@@ -245,18 +242,22 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
     try {
       final userProvider = context.read<UserProvider>();
+      final parsedAge = int.tryParse(_ageController.text.trim());
+      final ageChanged = parsedAge != null && parsedAge != widget.profile.age;
       await ProfileService().updateProfile(
         name: _nameController.text.trim(),
-        bio: _bioController.text.trim().isNotEmpty ? _bioController.text.trim() : null,
-        job: _jobController.text.trim().isNotEmpty ? _jobController.text.trim() : null,
-        education: _educationController.text.trim().isNotEmpty ? _educationController.text.trim() : null,
-        age: int.tryParse(_ageController.text.trim()) ?? widget.profile.age,
+        bio: _bioController.text.trim(),
+        job: _jobController.text.trim(),
+        education: _educationController.text.trim(),
+        age: ageChanged ? parsedAge : null,
         country: _countryController.text.trim(),
         photoUrls: _photoUrls,
         videoUrl: _videoUrl,
+        clearVideo: _videoUrl == null && widget.profile.videoUrl != null,
         profileVoiceUrl: _profileVoiceUrl,
+        clearVoice: _profileVoiceUrl == null && widget.profile.profileVoiceUrl != null,
         interests: _selectedInterests,
-        relationshipGoal: _selectedRelationshipGoal,
+        relationshipGoal: _selectedRelationshipGoal ?? '',
       );
 
       // Refresh provider

@@ -11,12 +11,14 @@ class ChatConversation {
   final String lastMessage;
   final DateTime lastMessageTime;
   final Map<String, dynamic> unreadCounts; // { 'uid': count }
-  
+
   // UI için yüklenecek alanlar (Service katmanında doldurulacak)
   final String otherUserId;
   final String otherUserName;
   final String otherUserAvatar;
   final bool otherUserOnline;
+  final String otherUserTier;
+  final bool otherUserIsPremium;
 
   ChatConversation({
     required this.id,
@@ -28,34 +30,58 @@ class ChatConversation {
     this.otherUserName = '',
     this.otherUserAvatar = '',
     this.otherUserOnline = false,
+    this.otherUserTier = 'free',
+    this.otherUserIsPremium = false,
   });
 
-  // Firestore'dan veriyi alırken ham veriyi alıyoruz
   factory ChatConversation.fromFirestore(DocumentSnapshot doc, String currentUserId) {
     final data = doc.data() as Map<String, dynamic>;
     final List<String> userIds = List<String>.from(data['userIds'] ?? []);
-
     final String otherId = userIds.firstWhere((id) => id != currentUserId, orElse: () => '');
-    
-    final userProfiles = data['userProfiles'] as Map<String, dynamic>?;
+
+    final userProfiles = data['userProfiles'] is Map ? data['userProfiles'] as Map : null;
     String otherName = '';
     String otherAvatar = '';
-    
-    if (userProfiles != null && userProfiles.containsKey(otherId)) {
-      final profile = userProfiles[otherId] as Map<String, dynamic>;
-      otherName = profile['name'] ?? '';
-      otherAvatar = profile['avatar'] ?? '';
+    String otherTier = 'free';
+    bool otherIsPremium = false;
+
+    if (userProfiles != null && userProfiles.containsKey(otherId) && userProfiles[otherId] is Map) {
+      final profile = Map<String, dynamic>.from(userProfiles[otherId] as Map);
+      otherName = (profile['name'] ?? '').toString();
+      otherAvatar = (profile['avatar'] ?? '').toString();
+      otherTier = (profile['subscriptionTier'] ?? 'free').toString();
+      otherIsPremium = profile['isPremium'] == true;
     }
-    
+
+    // Legacy güvenli unreadCounts okuma (int unreadCount alanı varsa çökmesin)
+    final Map<String, dynamic> resolvedUnread = {};
+    final rawCounts = data['unreadCounts'];
+    if (rawCounts is Map) {
+      rawCounts.forEach((k, v) {
+        if (v is num) resolvedUnread[k.toString()] = v.toInt();
+      });
+    }
+    final rawLegacy = data['unreadCount'];
+    if (rawLegacy is Map) {
+      rawLegacy.forEach((k, v) {
+        final key = k.toString();
+        if (!resolvedUnread.containsKey(key) && v is num) {
+          resolvedUnread[key] = v.toInt();
+        }
+      });
+    }
+
     return ChatConversation(
       id: doc.id,
       userIds: userIds,
-      lastMessage: data['lastMessage'] ?? '',
+      lastMessage: (data['lastMessage'] ?? '').toString(),
       lastMessageTime: (data['lastMessageTime'] as Timestamp? ?? Timestamp.now()).toDate(),
-      unreadCounts: Map<String, dynamic>.from(data['unreadCounts'] ?? {}),
+      unreadCounts: resolvedUnread,
       otherUserId: otherId,
       otherUserName: otherName,
       otherUserAvatar: otherAvatar,
+      otherUserTier: otherTier,
+      otherUserIsPremium: otherIsPremium,
     );
   }
 
@@ -69,14 +95,17 @@ class ChatConversation {
   int get unreadCount {
     final currentUser = FirebaseAuth.instance.currentUser;
     if (currentUser == null) return 0;
-    return (unreadCounts[currentUser.uid] as int?) ?? 0;
+    final val = unreadCounts[currentUser.uid];
+    if (val is num) return val.toInt();
+    return 0;
   }
 
-  // UI için bilgileri doldurulmuş yeni bir kopya döndür
   ChatConversation copyWithDetails({
     String? name,
     String? avatar,
     bool? isOnline,
+    String? tier,
+    bool? isPremium,
   }) {
     return ChatConversation(
       id: id,
@@ -88,6 +117,8 @@ class ChatConversation {
       otherUserName: name ?? otherUserName,
       otherUserAvatar: avatar ?? otherUserAvatar,
       otherUserOnline: isOnline ?? otherUserOnline,
+      otherUserTier: tier ?? otherUserTier,
+      otherUserIsPremium: isPremium ?? otherUserIsPremium,
     );
   }
 }
@@ -110,7 +141,6 @@ class ChatMessage {
   final String? senderName;
   final String? senderAvatar;
 
-  // UI Yardımcısı
   bool isMe(String currentUserId) => senderId == currentUserId;
 
   const ChatMessage({
@@ -158,7 +188,10 @@ class ChatMessage {
       timestamp: (data['timestamp'] as Timestamp? ?? Timestamp.now()).toDate(),
       isRead: data['isRead'] ?? false,
       isDelivered: data['isDelivered'] ?? false,
-      type: MessageType.values.firstWhere((e) => e.name == (data['type'] ?? 'text'), orElse: () => MessageType.text),
+      type: MessageType.values.firstWhere(
+        (e) => e.name == (data['type'] ?? 'text'),
+        orElse: () => MessageType.text,
+      ),
       deletedFor: List<String>.from(data['deletedFor'] ?? []),
       reactions: data['reactions'] != null ? Map<String, String>.from(data['reactions']) : {},
       replyToId: data['replyToId'],

@@ -84,10 +84,10 @@ class _PromoCodeDialogState extends State<PromoCodeDialog> {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.15),
+              color: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
               shape: BoxShape.circle,
             ),
-            child: const Icon(Icons.confirmation_number_rounded, color: AppColors.primary, size: 22),
+            child: Icon(Icons.confirmation_number_outlined, color: textColor, size: 22),
           ),
           const SizedBox(width: 12),
           Text(
@@ -131,7 +131,7 @@ class _PromoCodeDialogState extends State<PromoCodeDialog> {
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
-                borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+                borderSide: BorderSide(color: textColor, width: 1.5),
               ),
             ),
           ),
@@ -152,14 +152,22 @@ class _PromoCodeDialogState extends State<PromoCodeDialog> {
         ElevatedButton(
           onPressed: _isLoading ? null : _redeemCode,
           style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.primary,
-            foregroundColor: Colors.white,
+            backgroundColor: isDark ? Colors.white : AppColors.black,
+            foregroundColor: isDark ? AppColors.black : Colors.white,
             minimumSize: const Size(120, 46),
+            elevation: 0,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           ),
           child: _isLoading
-              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-              : Text('KULLAN', style: GoogleFonts.outfit(fontWeight: FontWeight.w900)),
+              ? SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    color: isDark ? AppColors.black : Colors.white,
+                    strokeWidth: 2,
+                  ),
+                )
+              : Text('KULLAN', style: GoogleFonts.outfit(fontWeight: FontWeight.w800)),
         ),
       ],
     );

@@ -33,8 +33,8 @@ class ChatListItemData extends StatelessWidget {
         children: [
           SlidableAction(
             onPressed: (_) => onReply(message),
-            backgroundColor: AppColors.primary.withValues(alpha: 0.8),
-            foregroundColor: Colors.black,
+            backgroundColor: AppColors.primary,
+            foregroundColor: Colors.white,
             icon: Icons.reply_rounded,
             label: 'Yanıtla',
             borderRadius: BorderRadius.circular(12),

@@ -12,6 +12,7 @@ class UserProfile {
   final String email;
   final String name;
   final DateTime? birthDate; // ← YENİ: Doğum tarihi
+  final int? storedAge; // Firestore'daki doğrudan 'age' alanı (birthDate yoksa kullanılır)
   final String gender;
   final String country;
   final List<String> interests;
@@ -63,6 +64,7 @@ class UserProfile {
     required this.email,
     required this.name,
     this.birthDate,
+    this.storedAge,
     required this.gender,
     required this.country,
     required this.interests,
@@ -101,9 +103,12 @@ class UserProfile {
     this.searchName = '',
   });
 
-  // Calculated age from birthDate
+  // Calculated age from birthDate, falling back to storedAge then 25
   int get age {
-    if (birthDate == null) return 25; // Default fallback
+    if (birthDate == null) {
+      if (storedAge != null && storedAge! >= 18) return storedAge!;
+      return 25;
+    }
     final now = DateTime.now();
     int calculatedAge = now.year - birthDate!.year;
     if (now.month < birthDate!.month || 
@@ -226,6 +231,7 @@ class UserProfile {
       email: map['email'] ?? '',
       name: nameVal.isEmpty ? 'Kullanıcı' : nameVal,
       birthDate: bDay,
+      storedAge: map['age'] is num ? (map['age'] as num).toInt() : null,
       gender: map['gender'] ?? 'Belirtilmedi',
       country: map['country'] ?? 'Dünya',
       interests: List<String>.from(map['interests'] ?? []),

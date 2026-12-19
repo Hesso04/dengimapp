@@ -6,6 +6,12 @@ import '../../core/theme/app_colors.dart';
 import '../../core/services/biometric_service.dart';
 import '../../core/services/pin_lock_service.dart';
 import 'services/auth_service.dart';
+import '../../core/providers/user_provider.dart';
+import '../../core/providers/discovery_provider.dart';
+import '../../core/providers/chat_provider.dart';
+import '../../core/services/biometric_service.dart';
+import '../../core/services/notification_service.dart';
+import 'package:provider/provider.dart';
 import 'login_screen.dart';
 
 class PinLockScreen extends StatefulWidget {
@@ -220,9 +226,14 @@ class _PinLockScreenState extends State<PinLockScreen> {
     );
 
     if (confirm == true) {
-      await PinLockService().removePin();
+      await PinLockService().clearAll();
+      await BiometricService().setBiometricLockEnabled(false);
+      NotificationService().resetUiReady();
       await AuthService().signOut();
       if (mounted) {
+        context.read<UserProvider>().clearUser();
+        context.read<DiscoveryProvider>().resetSeenUsers();
+        context.read<ChatProvider>().reset();
         Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute(builder: (_) => const LoginScreen()),
           (route) => false,

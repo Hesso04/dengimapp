@@ -62,19 +62,33 @@ class BadgeProvider extends ChangeNotifier {
         .collection('conversations')
         .where('userIds', arrayContains: uid)
         .snapshots()
-        .listen((snapshot) {
+        .listen((snapshot) async {
+      Set<String> blockedIds = {};
+      try {
+        final userDoc = await _firestore.collection('users').doc(uid).get();
+        final blockedRaw = userDoc.data()?['blockedUsers'];
+        if (blockedRaw is List) {
+          blockedIds = blockedRaw.map((e) => e.toString()).toSet();
+        }
+      } catch (_) {}
+
       int unreadCount = 0;
       for (var doc in snapshot.docs) {
         final data = doc.data();
         final deletedFor = List<String>.from(data['deletedFor'] ?? []);
         if (deletedFor.contains(uid)) continue;
 
-        final unreadMap = (data['unreadCounts'] ?? data['unreadCount']) as Map<String, dynamic>?;
-        if (unreadMap != null) {
-          final count = (unreadMap[uid] as num?)?.toInt() ?? 0;
-          if (count > 0) {
-            unreadCount += count;
-          }
+        final isGroup = data['isGroup'] == true;
+        if (!isGroup && blockedIds.isNotEmpty) {
+          final userIds = List<String>.from(data['userIds'] ?? []);
+          final otherUid = userIds.firstWhere((id) => id != uid, orElse: () => '');
+          if (otherUid.isNotEmpty && blockedIds.contains(otherUid)) continue;
+        }
+
+        final dynamic rawMap = data['unreadCounts'] ?? data['unreadCount'];
+        if (rawMap is Map) {
+          final count = (rawMap[uid] as num?)?.toInt() ?? 0;
+          if (count > 0) unreadCount += count;
         }
       }
       _chatUnreadCount = unreadCount;

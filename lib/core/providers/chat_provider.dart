@@ -76,11 +76,24 @@ class ChatProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> markAllAsRead() async {
+  Future<int> markAllAsRead() async {
     try {
-      await _chatService.markAllConversationsAsRead();
+      final count = await _chatService.markAllConversationsAsRead();
+      return count;
     } catch (e) {
       LogService.e("Error marking all chats as read", e);
+      return 0;
     }
+  }
+
+  /// Çıkış yapıldığında tüm sohbet listesini temizler.
+  void reset() {
+    _conversationsSubscription?.cancel();
+    _conversationsSubscription = null;
+    _conversations = [];
+    _allConversations = [];
+    _searchQuery = '';
+    _isLoading = false;
+    notifyListeners();
   }
 }

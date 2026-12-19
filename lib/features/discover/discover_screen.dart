@@ -14,7 +14,10 @@ import '../../core/providers/discovery_provider.dart';
 import '../../core/providers/user_provider.dart';
 import '../../core/providers/credit_provider.dart';
 import '../../core/services/credit_service.dart';
+import '../../core/services/app_review_service.dart';
 import '../../core/constants/tier_limits.dart';
+import '../../core/widgets/tactile_scale.dart';
+import '../../core/widgets/staggered_entrance.dart';
 import '../payment/premium_offer_screen.dart';
 import '../../core/widgets/premium_required_modal.dart';
 import 'user_profile_detail_screen.dart';
@@ -37,6 +40,7 @@ class DiscoverScreen extends StatefulWidget {
 class _DiscoverScreenState extends State<DiscoverScreen> {
   final Set<String> _dismissedUserIds = {};
   final Set<String> _animatingUserIds = {};
+  final Map<String, String> _animatingActions = {};
   final List<String> _historyOfSwipedUserIds = [];
   
   FilterSettings _filterSettings = FilterSettings();
@@ -184,10 +188,12 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     String action, {
     bool paidOverride = false,
   }) async {
+    if (_animatingUserIds.contains(user.uid)) return;
     HapticFeedback.mediumImpact();
     
     setState(() {
       _animatingUserIds.add(user.uid);
+      _animatingActions[user.uid] = action;
       _historyOfSwipedUserIds.add(user.uid);
     });
 
@@ -206,6 +212,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       if (!result.success && action != 'dislike') {
         setState(() {
           _animatingUserIds.remove(user.uid);
+          _animatingActions.remove(user.uid);
           _historyOfSwipedUserIds.remove(user.uid);
         });
         if (mounted) {
@@ -218,11 +225,14 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       final isMatch = result.isMatch;
       if (isMatch) {
         _showMatchAnimation(user);
+      } else if (mounted) {
+        AppReviewService().recordInteraction(context);
       }
     } catch (e) {
       LogService.e("Swipe action failed for list view", e);
       setState(() {
         _animatingUserIds.remove(user.uid);
+        _animatingActions.remove(user.uid);
         _historyOfSwipedUserIds.remove(user.uid);
       });
     }
@@ -260,19 +270,33 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   Future<void> _executeUndo() async {
     final targetUid = _historyOfSwipedUserIds.removeLast();
+    final myUid = context.read<UserProvider>().currentUser?.uid;
+    context.read<DiscoveryProvider>().unseeUser(targetUid);
     setState(() {
       _dismissedUserIds.remove(targetUid);
       _animatingUserIds.remove(targetUid);
+      _animatingActions.remove(targetUid);
     });
 
     try {
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(context.read<UserProvider>().currentUser?.uid)
-          .collection('swipes')
-          .doc(targetUid)
-          .delete();
-      
+      if (myUid != null) {
+        final firestore = FirebaseFirestore.instance;
+        await firestore
+            .collection('users')
+            .doc(myUid)
+            .collection('swipes')
+            .doc(targetUid)
+            .delete();
+        // Also remove outgoing like doc so undo truly reverses a like
+        await firestore
+            .collection('users')
+            .doc(targetUid)
+            .collection('likes')
+            .doc(myUid)
+            .delete()
+            .catchError((_) {});
+      }
+
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -334,20 +358,20 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   }
 
   void _showBoostActivationDialog() {
+    final outerContext = context;
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final bgColor = theme.colorScheme.surface;
-    final elementColor = isDark ? Colors.white : Colors.black;
-    final subtitleColor = isDark ? Colors.white70 : Colors.black87;
-    final borderColor = isDark ? const Color(0xFF262629) : const Color(0xFFEEEEEE);
+    final bgColor = isDark ? AppColors.cardDark : Colors.white;
+    final elementColor = isDark ? Colors.white : AppColors.black;
+    final subtitleColor = isDark ? AppColors.textSecondaryDark : AppColors.textSecondary;
+    final borderColor = isDark ? AppColors.borderDark : AppColors.borderLight;
 
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         backgroundColor: bgColor,
-        surfaceTintColor: Colors.purpleAccent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(20),
           side: BorderSide(color: borderColor, width: 1.0),
         ),
         title: Row(
@@ -355,24 +379,27 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: isDark ? Colors.white.withValues(alpha: 0.1) : Colors.black.withValues(alpha: 0.1),
+                color: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
                 shape: BoxShape.circle,
               ),
-              child: Icon(Icons.bolt_rounded, color: isDark ? Colors.purpleAccent : Colors.black, size: 24),
+              child: Icon(Icons.bolt_rounded, color: elementColor, size: 22),
             ),
             const SizedBox(width: 12),
-            Text('Profilini Öne Çıkar', 
-              style: GoogleFonts.plusJakartaSans(
-                color: elementColor,
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
-              )
+            Flexible(
+              child: Text(
+                'Profilini Öne Çıkar',
+                style: GoogleFonts.outfit(
+                  color: elementColor,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 18,
+                ),
+              ),
             ),
           ],
         ),
         content: Text(
-          '30 dakika boyunca profilin daha fazla kişi tarafından görülecek ve eşleşme şansın artacak!',
-          style: GoogleFonts.plusJakartaSans(
+          '30 dakika boyunca profilin daha fazla kişi tarafından görülecek ve eşleşme şansın artacak.',
+          style: GoogleFonts.outfit(
             color: subtitleColor,
             fontSize: 14,
             height: 1.5,
@@ -380,33 +407,47 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text('İptal', 
-              style: GoogleFonts.plusJakartaSans(color: AppColors.textSecondary, fontWeight: FontWeight.bold)
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(
+              'İptal',
+              style: GoogleFonts.outfit(color: subtitleColor, fontWeight: FontWeight.w600),
             ),
           ),
           ElevatedButton(
-            onPressed: () {
-              Navigator.pop(context);
-              context.read<DiscoveryProvider>().activateBoost();
-              HapticFeedback.heavyImpact();
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('🚀 Boost Aktifleştirildi! Profilin öne çıkıyor.', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                  backgroundColor: AppColors.primary, 
-                  behavior: SnackBarBehavior.floating,
-                )
-              );
+            onPressed: () async {
+              Navigator.pop(dialogContext);
+              final ok = await outerContext.read<DiscoveryProvider>().activateBoost();
+              if (!outerContext.mounted) return;
+              if (ok) {
+                HapticFeedback.heavyImpact();
+                await outerContext.read<UserProvider>().loadCurrentUser();
+                if (!outerContext.mounted) return;
+                ScaffoldMessenger.of(outerContext).showSnackBar(
+                  const SnackBar(
+                    content: Text('Öne Çıkarma aktif. Profilin 30 dakika boyunca üst sıralarda gösterilecek.'),
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+              } else {
+                ScaffoldMessenger.of(outerContext).showSnackBar(
+                  const SnackBar(
+                    content: Text('Öne Çıkarma etkinleştirilemedi. Lütfen tekrar deneyin.'),
+                    backgroundColor: AppColors.error,
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+              }
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
+              backgroundColor: isDark ? Colors.white : AppColors.black,
+              foregroundColor: isDark ? AppColors.black : Colors.white,
               elevation: 0,
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
-            child: Text('Aktifleştir', 
-              style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold)
+            child: Text(
+              'Aktifleştir',
+              style: GoogleFonts.outfit(fontWeight: FontWeight.w700),
             ),
           ),
         ],
@@ -422,37 +463,111 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   }
 
   void _showFilters() {
-    showFilterBottomSheet(
+    DiscoverHeader.openAdvancedFilters(
       context,
-      currentSettings: _filterSettings,
-      onApply: (settings) {
-        setState(() {
-          _filterSettings = settings;
-        });
-        context.read<DiscoveryProvider>().loadDiscoveryUsers(
-          gender: settings.gender,
-          minAge: settings.ageRange.start.toInt(),
-          maxAge: settings.ageRange.end.toInt(),
-          interests: settings.interests.isNotEmpty ? settings.interests : null,
-          maxDistance: settings.distance.toInt(),
-          verifiedOnly: settings.verifiedOnly,
-          hasPhotoOnly: settings.hasPhotoOnly,
-          onlineOnly: settings.onlineOnly,
-          relationshipGoal: settings.relationshipGoal,
-        );
+      filterSettings: _filterSettings,
+      onFiltersApplied: (settings) {
+        setState(() => _filterSettings = settings);
       },
+    );
+  }
+
+  Widget _buildQuickActionsBar(BuildContext context, bool isDark) {
+    final surface = isDark ? AppColors.cardDark : Colors.white;
+    final border = isDark ? AppColors.borderDark : AppColors.borderLight;
+    final fg = isDark ? Colors.white : AppColors.black;
+    final muted = isDark ? AppColors.textSecondaryDark : AppColors.textSecondary;
+    final hasUndo = _historyOfSwipedUserIds.isNotEmpty;
+    final isBoosted = context.watch<UserProvider>().currentUser?.isBoosted ?? false;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: TactileScale(
+              scaleFactor: 0.96,
+              haptic: hasUndo,
+              onTap: hasUndo ? _onUndo : null,
+              child: Container(
+                height: 40,
+                decoration: BoxDecoration(
+                  color: surface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: border, width: 1),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.undo_rounded, size: 17, color: hasUndo ? fg : muted.withValues(alpha: 0.5)),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Geri Al',
+                      style: GoogleFonts.outfit(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: hasUndo ? fg : muted.withValues(alpha: 0.5),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: TactileScale(
+              scaleFactor: 0.96,
+              haptic: true,
+              onTap: _onBoost,
+              child: Container(
+                height: 40,
+                decoration: BoxDecoration(
+                  color: isBoosted ? (isDark ? Colors.white : AppColors.black) : surface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: isBoosted ? Colors.transparent : border, width: 1),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.bolt_rounded,
+                      size: 18,
+                      color: isBoosted ? (isDark ? AppColors.black : Colors.white) : fg,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      isBoosted ? 'Öne Çıkarma Aktif' : 'Öne Çıkar',
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.outfit(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: isBoosted ? (isDark ? AppColors.black : Colors.white) : fg,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
   Widget _buildNonPremiumBanner(BuildContext context, bool isDark) {
     final user = context.watch<UserProvider>().currentUser;
     final isGold = user?.subscriptionTier == 'gold';
-    
-    final title = isGold ? "Platinum Üyelik" : "Gold & Platinum Üyelik";
-    final subtitle = isGold 
-        ? "Sınırsız Süper Beğeni ve Geri Al ile öne geç!" 
-        : "Sınırsız beğeni ve Seni Beğenenleri gör!";
-    final buttonText = isGold ? "Süper Yükselt" : "Yükselt";
+    final cardBg = isDark ? AppColors.cardDark : Colors.white;
+    final border = isDark ? AppColors.borderDark : AppColors.borderLight;
+    final fg = isDark ? Colors.white : AppColors.black;
+    final muted = isDark ? AppColors.textSecondaryDark : AppColors.textSecondary;
+
+    final title = isGold ? "Platinum Üyelik" : "Gold & Platinum";
+    final subtitle = isGold
+        ? "Sınırsız Süper Beğeni ve Geri Al"
+        : "Sınırsız beğeni ve seni beğenenleri gör";
+    final buttonText = isGold ? "Yükselt" : "İncele";
 
     return GestureDetector(
       onTap: () {
@@ -463,38 +578,23 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         );
       },
       child: Container(
-        margin: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        margin: const EdgeInsets.fromLTRB(16, 12, 16, 2),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [Color(0xFF8A2BE2), Color(0xFF4A00E0)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: const Color(0xFFFFD700).withValues(alpha: 0.6),
-            width: 1.5,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFF8A2BE2).withValues(alpha: 0.35),
-              blurRadius: 14,
-              offset: const Offset(0, 4),
-            ),
-          ],
+          color: cardBg,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: border, width: 1),
         ),
         child: Row(
           children: [
             Container(
-              padding: const EdgeInsets.all(8),
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [Color(0xFFFFD700), Color(0xFFFFA500)],
-                ),
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.star_rounded, color: Colors.black, size: 18),
+              child: Icon(Icons.workspace_premium_outlined, color: fg, size: 19),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -506,50 +606,39 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w900,
-                      color: Colors.white,
+                    style: GoogleFonts.outfit(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: fg,
                     ),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 1),
                   Text(
                     subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.white70,
+                    style: GoogleFonts.outfit(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w400,
+                      color: muted,
                     ),
                   ),
                 ],
               ),
             ),
             const SizedBox(width: 8),
-            ElevatedButton(
-              onPressed: () {
-                HapticFeedback.lightImpact();
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const PremiumOfferScreen()),
-                );
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFFFD700),
-                foregroundColor: Colors.black,
-                elevation: 0,
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              decoration: BoxDecoration(
+                color: isDark ? Colors.white : AppColors.black,
+                borderRadius: BorderRadius.circular(10),
               ),
               child: Text(
                 buttonText,
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w900,
-                  color: Colors.black,
+                style: GoogleFonts.outfit(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: isDark ? AppColors.black : Colors.white,
                 ),
               ),
             ),
@@ -564,7 +653,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => UserProfileDetailScreen(user: user),
+        builder: (context) => UserProfileDetailScreen(
+          user: user,
+          heroTag: 'discover_photo_${user.uid}',
+        ),
       ),
     );
   }
@@ -605,19 +697,20 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                           ),
                           if ((context.watch<UserProvider>().currentUser?.subscriptionTier ?? 'free') != 'platinum')
                             _buildNonPremiumBanner(context, isDark),
+                          _buildQuickActionsBar(context, isDark),
                         ],
                       ),
                     ),
                     if (provider.isLoading && !_isRefreshing)
                       SliverPadding(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
                         sliver: SliverList(
                           delegate: SliverChildBuilderDelegate(
                             (context, index) => const Padding(
                               padding: EdgeInsets.only(bottom: 16),
-                              child: ShimmerCard(height: 350), // Match the compact card height
+                              child: ShimmerCard(height: 460),
                             ),
-                            childCount: 2, // Show 2 skeleton cards
+                            childCount: 2,
                           ),
                         ),
                       )
@@ -628,28 +721,37 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                       )
                     else
                       SliverPadding(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                         sliver: SliverList(
                           delegate: SliverChildBuilderDelegate(
                             (context, index) {
                               final user = visibleUsers[index];
                               final isAnimating = _animatingUserIds.contains(user.uid);
+                              final swipeAction = _animatingActions[user.uid] ?? 'like';
 
-                              return AnimatedDismissibleCard(
-                                key: ValueKey('dismiss_${user.uid}'),
-                                isDismissed: isAnimating,
-                                onDismissFinished: () {
-                                  setState(() {
-                                    _animatingUserIds.remove(user.uid);
-                                    _dismissedUserIds.add(user.uid);
-                                  });
-                                },
-                                child: DiscoverUserCard(
-                                  user: user,
-                                  onTap: () => _onCardTap(user),
-                                  onLike: () => _onLikeUser(user),
-                                  onDislike: () => _onDislikeUser(user),
-                                  onSuperLike: () => _onSuperLikeUser(user),
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 16),
+                                child: StaggeredEntrance(
+                                  index: index,
+                                  child: AnimatedDismissibleCard(
+                                    key: ValueKey('dismiss_${user.uid}'),
+                                    isDismissed: isAnimating,
+                                    direction: swipeAction,
+                                    onDismissFinished: () {
+                                      setState(() {
+                                        _animatingUserIds.remove(user.uid);
+                                        _animatingActions.remove(user.uid);
+                                        _dismissedUserIds.add(user.uid);
+                                      });
+                                    },
+                                    child: DiscoverUserCard(
+                                      user: user,
+                                      onTap: () => _onCardTap(user),
+                                      onLike: () => _onLikeUser(user),
+                                      onDislike: () => _onDislikeUser(user),
+                                      onSuperLike: () => _onSuperLikeUser(user),
+                                    ),
+                                  ),
                                 ),
                               );
                             },
@@ -699,62 +801,6 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                   ),
                 ),
 
-              // Yüzen Aksiyon Butonları (Undo & Boost) - Sağ Altta (Temaya Uyumlu ve Güvenli Hizalama)
-              Positioned(
-                bottom: 30,
-                right: 20,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (_historyOfSwipedUserIds.isNotEmpty) ...[
-                      GestureDetector(
-                        onTap: _onUndo,
-                        child: Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            color: isDark ? AppColors.surfaceDark : Colors.white,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: isDark ? Colors.white12 : Colors.black.withValues(alpha: 0.08),
-                              width: 1.2,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: isDark ? Colors.black.withValues(alpha: 0.4) : Colors.black.withValues(alpha: 0.12),
-                                blurRadius: 12,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
-                          ),
-                          child: const Icon(Icons.undo_rounded, color: AppColors.vibrantGold, size: 22),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                    ],
-                    GestureDetector(
-                      onTap: _onBoost,
-                      child: Container(
-                        width: 52,
-                        height: 52,
-                        decoration: BoxDecoration(
-                          color: AppColors.primary,
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppColors.primary.withValues(alpha: 0.35),
-                              blurRadius: 14,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: const Icon(Icons.bolt_rounded, color: Colors.white, size: 28),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
               // Match overlay (B&W)
               if (_showMatch && _matchedUser != null)
                 MatchOverlay(
@@ -793,12 +839,14 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 class AnimatedDismissibleCard extends StatefulWidget {
   final Widget child;
   final bool isDismissed;
+  final String direction; // 'like' | 'dislike' | 'super_like'
   final VoidCallback onDismissFinished;
 
   const AnimatedDismissibleCard({
     super.key,
     required this.child,
     required this.isDismissed,
+    this.direction = 'like',
     required this.onDismissFinished,
   });
 
@@ -810,19 +858,30 @@ class _AnimatedDismissibleCardState extends State<AnimatedDismissibleCard> with 
   late final AnimationController _controller;
   late final Animation<double> _heightFactor;
   late final Animation<double> _opacity;
+  late final Animation<double> _slideProgress;
 
   @override
   void initState() {
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 350),
+      duration: const Duration(milliseconds: 360),
+    );
+    _slideProgress = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.0, 0.72, curve: Curves.easeInCubic),
     );
     _heightFactor = Tween<double>(begin: 1.0, end: 0.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
+      CurvedAnimation(
+        parent: _controller,
+        curve: const Interval(0.32, 1.0, curve: Curves.easeInOutCubic),
+      ),
     );
     _opacity = Tween<double>(begin: 1.0, end: 0.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOut),
+      CurvedAnimation(
+        parent: _controller,
+        curve: const Interval(0.15, 0.85, curve: Curves.easeOut),
+      ),
     );
   }
 
@@ -848,12 +907,35 @@ class _AnimatedDismissibleCardState extends State<AnimatedDismissibleCard> with 
       animation: _controller,
       builder: (context, child) {
         if (_heightFactor.value == 0) return const SizedBox.shrink();
+        final p = _slideProgress.value;
+        final double dx;
+        final double dy;
+        final double angle;
+        if (widget.direction == 'dislike') {
+          dx = -90.0 * p;
+          dy = 12.0 * p;
+          angle = -0.06 * p;
+        } else if (widget.direction == 'super_like') {
+          dx = 0.0;
+          dy = -75.0 * p;
+          angle = 0.0;
+        } else {
+          dx = 90.0 * p;
+          dy = 12.0 * p;
+          angle = 0.06 * p;
+        }
         return Opacity(
           opacity: _opacity.value,
           child: SizeTransition(
             sizeFactor: _heightFactor,
             axis: Axis.vertical,
-            child: child,
+            child: Transform.translate(
+              offset: Offset(dx, dy),
+              child: Transform.rotate(
+                angle: angle,
+                child: child,
+              ),
+            ),
           ),
         );
       },

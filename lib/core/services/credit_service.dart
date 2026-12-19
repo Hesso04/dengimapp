@@ -198,7 +198,43 @@ class CreditService {
     return false;
   }
 
-  /// Promosyon kodu kullan (Sunucu taraflı Cloud Function + Referans fallback)
+  bool _isFunctionUnavailable(Object e) {
+    if (e is FirebaseFunctionsException) {
+      return e.code == 'not-found' ||
+          e.code == 'unavailable' ||
+          e.code == 'unimplemented' ||
+          e.code == 'internal' ||
+          e.code == 'unknown';
+    }
+    final msg = e.toString().toLowerCase();
+    return msg.contains('cors') ||
+        msg.contains('not-found') ||
+        msg.contains('failed to fetch') ||
+        msg.contains('xmlhttprequest') ||
+        msg.contains('network');
+  }
+
+  Future<void> _logTransaction(int amount, String reason, String type) async {
+    if (_uid == null) return;
+    try {
+      await _firestore
+          .collection('users')
+          .doc(_uid)
+          .collection('credit_transactions')
+          .add({
+        'amount': amount,
+        'description': reason,
+        'reason': reason,
+        'type': type,
+        'createdAt': FieldValue.serverTimestamp(),
+        'timestamp': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      LogService.w("Log transaction warning: $e");
+    }
+  }
+
+  /// Promosyon kodu kullan (Cloud Function + Firestore fallback + Referans fallback)
   Future<Map<String, dynamic>> redeemPromoCode(String code) async {
     if (_uid == null) {
       return {'success': false, 'message': 'Oturum açmanız gerekmektedir.'};
@@ -219,18 +255,26 @@ class CreditService {
         'success': true,
         'amount': creditAmount,
         'newBalance': (data['newBalance'] as num?)?.toInt(),
-        'message': 'Tebrikler! +$creditAmount Kredi hesabınıza tanımlandı. 🎉',
+        'message': 'Tebrikler! +$creditAmount Kredi hesabınıza tanımlandı.',
       };
     } on FirebaseFunctionsException catch (e) {
       if (e.code == 'not-found') {
-        // Promosyon kodu değilse referans kodu olarak dene
+        final localResult = await _redeemPromoCodeFirestore(cleanCode);
+        if (localResult['found'] == true) return localResult;
         final refResult = await ProfileService().applyReferralCode(cleanCode);
-        if (refResult['success'] == true) {
-          return refResult;
-        }
-        if (refResult['message'] != 'Geçersiz referans kodu.') {
-          return refResult;
-        }
+        if (refResult['success'] == true) return refResult;
+        if (refResult['message'] != 'Geçersiz referans kodu.') return refResult;
+        return {
+          'success': false,
+          'message': 'Geçersiz veya süresi dolmuş promosyon/referans kodu.',
+        };
+      }
+      if (_isFunctionUnavailable(e)) {
+        final localResult = await _redeemPromoCodeFirestore(cleanCode);
+        if (localResult['found'] == true) return localResult;
+        final refResult = await ProfileService().applyReferralCode(cleanCode);
+        if (refResult['success'] == true) return refResult;
+        if (refResult['message'] != 'Geçersiz referans kodu.') return refResult;
         return {
           'success': false,
           'message': 'Geçersiz veya süresi dolmuş promosyon/referans kodu.',
@@ -242,6 +286,17 @@ class CreditService {
         'message': e.message ?? 'Promosyon kodu kullanılamadı.',
       };
     } catch (e) {
+      if (_isFunctionUnavailable(e)) {
+        final localResult = await _redeemPromoCodeFirestore(cleanCode);
+        if (localResult['found'] == true) return localResult;
+        final refResult = await ProfileService().applyReferralCode(cleanCode);
+        if (refResult['success'] == true) return refResult;
+        if (refResult['message'] != 'Geçersiz referans kodu.') return refResult;
+        return {
+          'success': false,
+          'message': 'Geçersiz veya süresi dolmuş promosyon/referans kodu.',
+        };
+      }
       LogService.e("Redeem promo code error", e);
       return {
         'success': false,
@@ -250,28 +305,143 @@ class CreditService {
     }
   }
 
-  String _mapReasonToServerAction(String reason) {
-    switch (reason) {
-      case 'super_like':
-        return 'super_like';
-      case 'boost':
-        return 'boost';
-      case 'see_who_liked':
-        return 'see_who_liked';
-      case 'undo_swipe':
-      case 'undo':
-        return 'undo';
-      case 'extra_swipes':
-        return 'extra_swipes';
-      default:
-        return reason;
+  Future<Map<String, dynamic>> _redeemPromoCodeFirestore(String cleanCode) async {
+    try {
+      final uid = _uid!;
+      final query = await _firestore
+          .collection('promo_codes')
+          .where('code', isEqualTo: cleanCode)
+          .limit(1)
+          .get();
+
+      DocumentReference<Map<String, dynamic>>? promoRef;
+      if (query.docs.isNotEmpty) {
+        promoRef = query.docs.first.reference;
+      } else {
+        final directDoc = await _firestore.collection('promo_codes').doc(cleanCode).get();
+        if (directDoc.exists) promoRef = directDoc.reference;
+      }
+
+      if (promoRef == null) {
+        return {'found': false, 'success': false, 'message': 'Geçersiz promosyon kodu.'};
+      }
+
+      int addedCredits = 0;
+      int newBalance = 0;
+
+      await _firestore.runTransaction((tx) async {
+        final userRef = _firestore.collection('users').doc(uid);
+        final promoSnap = await tx.get(promoRef!);
+        final userSnap = await tx.get(userRef);
+
+        if (!promoSnap.exists) throw Exception('Promosyon kodu bulunamadı.');
+        if (!userSnap.exists) throw Exception('Kullanıcı profili bulunamadı.');
+
+        final pData = promoSnap.data()!;
+        if (pData['isActive'] == false) {
+          throw Exception('Bu promosyon kodu aktif değil.');
+        }
+
+        final rawExpiry = pData['expiresAt'];
+        if (rawExpiry != null) {
+          DateTime? expDate;
+          if (rawExpiry is Timestamp) {
+            expDate = rawExpiry.toDate();
+          } else if (rawExpiry is String) {
+            expDate = DateTime.tryParse(rawExpiry);
+          } else if (rawExpiry is DateTime) {
+            expDate = rawExpiry;
+          }
+          if (expDate != null && expDate.isBefore(DateTime.now())) {
+            throw Exception('Bu promosyon kodunun süresi dolmuş.');
+          }
+        }
+
+        final usedBy = List<String>.from(pData['usedBy'] ?? pData['usedByUsers'] ?? []);
+        final maxUses = (pData['maxUses'] as num?)?.toInt() ?? 100;
+        final usedCount = (pData['usedCount'] as num?)?.toInt() ?? usedBy.length;
+
+        if (usedBy.contains(uid)) {
+          throw Exception('Bu promosyon kodunu zaten kullandınız.');
+        }
+        if (usedCount >= maxUses) {
+          throw Exception('Bu promosyon kodunun kullanım limiti dolmuş.');
+        }
+
+        addedCredits = ((pData['creditAmount'] ?? pData['discountValue']) as num?)?.toInt() ?? 0;
+        if (addedCredits <= 0) {
+          throw Exception('Promosyon kodu ödülü tanımlanmamış.');
+        }
+
+        final currentCredits = (userSnap.data()?['credits'] as num?)?.toInt() ?? 0;
+        newBalance = currentCredits + addedCredits;
+
+        tx.update(promoRef, {
+          'usedCount': usedCount + 1,
+          'usedBy': FieldValue.arrayUnion([uid]),
+        });
+        tx.update(userRef, {
+          'credits': newBalance,
+        });
+      });
+
+      await _logTransaction(addedCredits, 'Promosyon Kodu: $cleanCode', 'promo_code');
+      return {
+        'found': true,
+        'success': true,
+        'amount': addedCredits,
+        'newBalance': newBalance,
+        'message': 'Tebrikler! +$addedCredits Kredi hesabınıza tanımlandı.',
+      };
+    } catch (e) {
+      final msg = e.toString().replaceFirst('Exception: ', '');
+      LogService.w('Firestore promo fallback error: $msg');
+      return {'found': true, 'success': false, 'message': msg};
     }
   }
 
-  /// Kredi harca - Sunucu taraflı atomic Cloud Function ile güvenli
+  String _mapReasonToServerAction(String reason) {
+    final lower = reason.toLowerCase();
+    if (reason == 'super_like' || lower.contains('süper') || lower.contains('super')) {
+      return 'super_like';
+    }
+    if (reason == 'boost' || lower.contains('boost') || lower.contains('öne çık')) {
+      return 'boost';
+    }
+    if (reason == 'see_who_liked' || lower.contains('beğenen')) {
+      return 'see_who_liked';
+    }
+    if (reason == 'undo_swipe' || reason == 'undo' || lower.contains('geri al') || lower.contains('rewind')) {
+      return 'undo';
+    }
+    if (reason == 'extra_swipes' || lower.contains('kaydırma')) {
+      return 'extra_swipes';
+    }
+    return reason;
+  }
+
+  int _costForAction(String action, int fallbackAmount) {
+    switch (action) {
+      case 'super_like':
+        return costSuperLike;
+      case 'boost':
+        return costBoost;
+      case 'see_who_liked':
+        return costSeeWhoLikedYou;
+      case 'undo':
+        return costUndoSwipe;
+      case 'extra_swipes':
+        return costExtraSwipes10;
+      default:
+        return fallbackAmount;
+    }
+  }
+
+  /// Kredi harca - Cloud Function öncelikli, Spark planında atomik Firestore transaction fallback
   Future<bool> spendCredits(int amount, String reason) async {
     if (_uid == null || amount <= 0) return false;
     final action = _mapReasonToServerAction(reason);
+    final cost = _costForAction(action, amount);
 
     try {
       final callable = _functions.httpsCallable('spendCreditsAction');
@@ -279,14 +449,51 @@ class CreditService {
       final data = Map<String, dynamic>.from(result.data);
       final success = data['success'] == true;
       if (success) {
-        LogService.i("Credits spent via Cloud Function: -$amount ($action)");
+        LogService.i("Credits spent via Cloud Function: -$cost ($action)");
       }
       return success;
-    } on FirebaseFunctionsException catch (e) {
-      LogService.w("Credit spend rejected (${e.code}): ${e.message}");
-      return false;
     } catch (e) {
-      LogService.e("Credit spend Cloud Function error", e);
+      if (!_isFunctionUnavailable(e)) {
+        LogService.w("Credit spend rejected: $e");
+        return false;
+      }
+      return await _spendCreditsFirestore(cost, action);
+    }
+  }
+
+  Future<bool> _spendCreditsFirestore(int cost, String action) async {
+    final uid = _uid;
+    if (uid == null) return false;
+    try {
+      final userRef = _firestore.collection('users').doc(uid);
+      final ok = await _firestore.runTransaction<bool>((tx) async {
+        final snap = await tx.get(userRef);
+        if (!snap.exists) return false;
+        final current = (snap.data()?['credits'] as num?)?.toInt() ?? 0;
+        if (current < cost) return false;
+
+        final updates = <String, dynamic>{
+          'credits': current - cost,
+        };
+        if (action == 'boost') {
+          updates['boostUntil'] = Timestamp.fromDate(
+            DateTime.now().add(const Duration(minutes: 30)),
+          );
+        } else if (action == 'see_who_liked') {
+          updates['likesUnlockUntil'] = Timestamp.fromDate(
+            DateTime.now().add(const Duration(hours: 24)),
+          );
+        }
+        tx.update(userRef, updates);
+        return true;
+      });
+      if (ok) {
+        await _logTransaction(-cost, 'Kredi harcama: $action', 'spend_$action');
+        LogService.i("Credits spent via Firestore transaction: -$cost ($action)");
+      }
+      return ok;
+    } catch (e) {
+      LogService.e("Firestore spendCredits fallback error", e);
       return false;
     }
   }
@@ -313,7 +520,7 @@ class CreditService {
     }
   }
 
-  /// Reklam izleme sonrası kredi ver - Sunucu taraflı Cloud Function ile atomik
+  /// Reklam izleme sonrası kredi ver - Cloud Function öncelikli, atomik Firestore fallback
   Future<bool> rewardForAdWatch() async {
     if (_uid == null) return false;
     try {
@@ -325,11 +532,48 @@ class CreditService {
         LogService.i("Credits added via Cloud Function: +${data['creditsAdded'] ?? rewardWatchAd} (ad_credit)");
       }
       return success;
-    } on FirebaseFunctionsException catch (e) {
-      LogService.w("Reward for ad watch rejected (${e.code}): ${e.message}");
-      return false;
     } catch (e) {
-      LogService.e("Reward for ad watch error", e);
+      if (!_isFunctionUnavailable(e)) {
+        LogService.w("Reward for ad watch rejected: $e");
+        return false;
+      }
+      return await _rewardForAdWatchFirestore();
+    }
+  }
+
+  Future<bool> _rewardForAdWatchFirestore() async {
+    final uid = _uid;
+    if (uid == null) return false;
+    try {
+      final todayUtc = _todayUtcKey();
+      final userRef = _firestore.collection('users').doc(uid);
+      final statsRef = userRef.collection('stats').doc('rewards_$todayUtc');
+
+      final ok = await _firestore.runTransaction<bool>((tx) async {
+        final userSnap = await tx.get(userRef);
+        final statsSnap = await tx.get(statsRef);
+        if (!userSnap.exists) return false;
+
+        final stats = statsSnap.exists ? (statsSnap.data() ?? {}) : <String, dynamic>{};
+        final count = (stats['adCreditCount'] as num?)?.toInt() ?? 0;
+        if (count >= maxDailyAdWatches) return false;
+
+        final currentCredits = (userSnap.data()?['credits'] as num?)?.toInt() ?? 0;
+        tx.update(userRef, {'credits': currentCredits + rewardWatchAd});
+        tx.set(statsRef, {
+          'adCreditCount': count + 1,
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+        return true;
+      });
+
+      if (ok) {
+        await _logTransaction(rewardWatchAd, 'Ödüllü reklam izleme kredisi', 'ad_credit');
+        LogService.i("Credits added via Firestore transaction: +$rewardWatchAd (ad_credit)");
+      }
+      return ok;
+    } catch (e) {
+      LogService.e("Firestore rewardForAdWatch fallback error", e);
       return false;
     }
   }
@@ -338,7 +582,7 @@ class CreditService {
   //  GÜNLÜK GİRİŞ ÖDÜLÜ
   // ══════════════════════════════════════════
 
-  /// Günlük giriş ödülünü kontrol et ve sunucu taraflı ver
+  /// Günlük giriş ödülünü kontrol et ve ver - Cloud Function öncelikli, atomik Firestore fallback
   Future<bool> claimDailyLoginReward() async {
     if (_uid == null) return false;
     try {
@@ -347,16 +591,105 @@ class CreditService {
       final data = Map<String, dynamic>.from(result.data);
       final success = data['success'] == true;
       if (success) {
+        await _updateDailyLoginStats();
         LogService.i("Daily login reward claimed via Cloud Function: +${data['creditsAdded'] ?? rewardDailyLogin}");
       }
       return success;
-    } on FirebaseFunctionsException catch (e) {
-      LogService.w("Daily login reward rejected (${e.code}): ${e.message}");
-      return false;
     } catch (e) {
-      LogService.e("Daily login reward error", e);
+      if (!_isFunctionUnavailable(e)) {
+        LogService.w("Daily login reward rejected: $e");
+        return false;
+      }
+      return await _claimDailyLoginRewardFirestore();
+    }
+  }
+
+  Future<bool> _claimDailyLoginRewardFirestore() async {
+    final uid = _uid;
+    if (uid == null) return false;
+    try {
+      final todayUtc = _todayUtcKey();
+      final userRef = _firestore.collection('users').doc(uid);
+      final statsRef = userRef.collection('stats').doc('rewards_$todayUtc');
+      final dailyRef = userRef.collection('stats').doc('daily_login');
+
+      final ok = await _firestore.runTransaction<bool>((tx) async {
+        final userSnap = await tx.get(userRef);
+        final statsSnap = await tx.get(statsRef);
+        final dailySnap = await tx.get(dailyRef);
+        if (!userSnap.exists) return false;
+
+        final stats = statsSnap.exists ? (statsSnap.data() ?? {}) : <String, dynamic>{};
+        if (stats['streakClaimed'] == true) return false;
+
+        final daily = dailySnap.exists ? (dailySnap.data() ?? {}) : <String, dynamic>{};
+        final lastClaimDate = daily['lastClaimDate'] as String?;
+        int streak = 1;
+        final totalLogins = ((daily['totalLogins'] as num?)?.toInt() ?? 0) + 1;
+        if (lastClaimDate != null) {
+          final lastDt = DateTime.tryParse(lastClaimDate);
+          final todayDt = DateTime.tryParse(todayUtc);
+          if (lastDt != null && todayDt != null) {
+            final diff = todayDt.difference(lastDt).inDays;
+            if (diff == 1) {
+              streak = ((daily['streak'] as num?)?.toInt() ?? 0) + 1;
+            } else if (diff == 0) {
+              return false;
+            }
+          }
+        }
+
+        final currentCredits = (userSnap.data()?['credits'] as num?)?.toInt() ?? 0;
+        tx.update(userRef, {'credits': currentCredits + rewardDailyLogin});
+        tx.set(statsRef, {
+          'streakClaimed': true,
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+        tx.set(dailyRef, {
+          'lastClaimDate': todayUtc,
+          'streak': streak,
+          'totalLogins': totalLogins,
+        });
+        return true;
+      });
+
+      if (ok) {
+        await _logTransaction(rewardDailyLogin, 'Günlük giriş bonusu', 'daily_streak');
+        LogService.i("Daily login reward claimed via Firestore transaction: +$rewardDailyLogin");
+      }
+      return ok;
+    } catch (e) {
+      LogService.e("Firestore claimDailyLoginReward fallback error", e);
       return false;
     }
+  }
+
+  Future<void> _updateDailyLoginStats() async {
+    final uid = _uid;
+    if (uid == null) return;
+    try {
+      final todayUtc = _todayUtcKey();
+      final dailyRef = _firestore.collection('users').doc(uid).collection('stats').doc('daily_login');
+      await _firestore.runTransaction((tx) async {
+        final snap = await tx.get(dailyRef);
+        final daily = snap.exists ? (snap.data() ?? {}) : <String, dynamic>{};
+        final lastDate = daily['lastClaimDate'] as String?;
+        if (lastDate == todayUtc) return;
+        int streak = 1;
+        if (lastDate != null) {
+          final lastDt = DateTime.tryParse(lastDate);
+          final todayDt = DateTime.tryParse(todayUtc);
+          if (lastDt != null && todayDt != null && todayDt.difference(lastDt).inDays == 1) {
+            streak = ((daily['streak'] as num?)?.toInt() ?? 0) + 1;
+          }
+        }
+        tx.set(dailyRef, {
+          'lastClaimDate': todayUtc,
+          'streak': streak,
+          'totalLogins': ((daily['totalLogins'] as num?)?.toInt() ?? 0) + 1,
+        });
+      });
+    } catch (_) {}
   }
 
   /// Mevcut streak bilgisini getir
@@ -395,23 +728,6 @@ class CreditService {
   //  İŞLEM GEÇMİŞİ
   // ══════════════════════════════════════════
 
-  Future<void> _logTransaction(int amount, String reason, String type) async {
-    if (_uid == null) return;
-    try {
-      await _firestore
-          .collection('users').doc(_uid)
-          .collection('credit_transactions')
-          .add({
-        'amount': amount,
-        'reason': reason,
-        'type': type, // 'earn' or 'spend'
-        'timestamp': FieldValue.serverTimestamp(),
-      });
-    } catch (e) {
-      LogService.e("Log transaction error", e);
-    }
-  }
-
   /// İşlem geçmişini getir
   Future<List<Map<String, dynamic>>> getTransactionHistory({int limit = 30}) async {
     if (_uid == null) return [];
@@ -419,7 +735,7 @@ class CreditService {
       final snap = await _firestore
           .collection('users').doc(_uid)
           .collection('credit_transactions')
-          .orderBy('timestamp', descending: true)
+          .orderBy('createdAt', descending: true)
           .limit(limit)
           .get();
 
@@ -431,5 +747,57 @@ class CreditService {
       LogService.e("Get transaction history error", e);
       return [];
     }
+  }
+
+  /// Spark planında davet eden kullanıcının bekleyen (+15) davet ödüllerini atomik olarak talep eder.
+  Future<int> claimPendingReferralRewards() async {
+    final uid = _uid;
+    if (uid == null) return 0;
+
+    int totalClaimed = 0;
+    try {
+      final pendingSnap = await _firestore
+          .collection('referrals')
+          .where('referrerUid', isEqualTo: uid)
+          .where('referrerClaimed', isEqualTo: false)
+          .limit(20)
+          .get();
+
+      if (pendingSnap.docs.isEmpty) return 0;
+
+      for (final refDoc in pendingSnap.docs) {
+        final inviteeName = (refDoc.data()['inviteeName'] ?? 'Bir arkadaşın').toString();
+        final reward = (refDoc.data()['referrerReward'] as num?)?.toInt() ?? 15;
+        if (reward <= 0 || reward > 50) continue;
+
+        final claimed = await _firestore.runTransaction<bool>((tx) async {
+          final freshRef = await tx.get(refDoc.reference);
+          if (!freshRef.exists) return false;
+          if (freshRef.data()?['referrerClaimed'] == true) return false;
+
+          final userRef = _firestore.collection('users').doc(uid);
+          final userSnap = await tx.get(userRef);
+          if (!userSnap.exists) return false;
+
+          final currentCredits = (userSnap.data()?['credits'] as num?)?.toInt() ?? 0;
+          tx.update(freshRef.reference, {
+            'referrerClaimed': true,
+            'claimedAt': FieldValue.serverTimestamp(),
+          });
+          tx.update(userRef, {
+            'credits': currentCredits + reward,
+          });
+          return true;
+        });
+
+        if (claimed) {
+          totalClaimed += reward;
+          await _logTransaction(reward, 'Davet ödülü: $inviteeName katıldı', 'referral_referrer_bonus');
+        }
+      }
+    } catch (e) {
+      LogService.w("claimPendingReferralRewards warning: $e");
+    }
+    return totalClaimed;
   }
 }

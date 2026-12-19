@@ -22,7 +22,7 @@ class ProfileService {
 
   User? get _currentUser => _auth.currentUser;
 
-  Future<void> createProfile({
+  Future<Map<String, dynamic>?> createProfile({
     required String name,
     DateTime? birthDate,
     required String gender,
@@ -85,20 +85,56 @@ class ProfileService {
       if (referredByCode != null && referredByCode.trim().isNotEmpty) {
         final refResult = await applyReferralCode(referredByCode.trim());
         LogService.i("Onboarding referral result: $refResult");
+        return refResult;
       }
+      return null;
     } catch (e) {
       LogService.e("Firestore error in createProfile", e);
       rethrow;
     }
   }
 
-  /// Referans Kodu Uygula (Cloud Function üzerinden atomik ve güvenli)
+  /// Türkçe 'İ'/'ı' karakterlerini ASCII 'I' harfine çevirir ve boşluk/tireleri temizler
+  static String normalizeReferralCode(String raw) {
+    return raw
+        .replaceAll('İ', 'I')
+        .replaceAll('ı', 'I')
+        .replaceAll('\u0307', '')
+        .toUpperCase()
+        .replaceAll(RegExp(r'[\s\-_]+'), '')
+        .trim();
+  }
+
+  bool _isFunctionUnavailable(Object e) {
+    if (e is FirebaseFunctionsException) {
+      if (e.code == 'not-found') {
+        final m = (e.message ?? '').toLowerCase();
+        // İş mantığı hatası ("Geçersiz referans kodu.") ise fallback'e düşme
+        if (m.contains('geçersiz') || m.contains('bulunamadı') || m.contains('not found')) {
+          return false;
+        }
+        return true;
+      }
+      return e.code == 'unavailable' ||
+          e.code == 'unimplemented' ||
+          e.code == 'internal' ||
+          e.code == 'unknown';
+    }
+    final msg = e.toString().toLowerCase();
+    return msg.contains('cors') ||
+        msg.contains('not-found') ||
+        msg.contains('failed to fetch') ||
+        msg.contains('xmlhttprequest') ||
+        msg.contains('network');
+  }
+
+  /// Referans Kodu Uygula (Cloud Function öncelikli, Spark planında atomik Firestore fallback)
   Future<Map<String, dynamic>> applyReferralCode(String code) async {
     final user = _currentUser;
     if (user == null) {
       return {'success': false, 'message': 'Oturum açmanız gerekmektedir.'};
     }
-    final cleanCode = code.trim().toUpperCase();
+    final cleanCode = normalizeReferralCode(code);
     if (cleanCode.isEmpty) {
       return {'success': false, 'message': 'Lütfen geçerli bir referans kodu giriniz.'};
     }
@@ -114,17 +150,195 @@ class ProfileService {
         'success': true,
         'amount': added,
         'newBalance': (data['newBalance'] as num?)?.toInt(),
-        'message': 'Tebrikler! Davet kodunu kullandınız, +$added Kredi hesabınıza eklendi! 🎉',
-      };
-    } on FirebaseFunctionsException catch (e) {
-      LogService.w("Apply referral code rejected (${e.code}): ${e.message}");
-      return {
-        'success': false,
-        'message': e.message ?? 'Referans kodu uygulanamadı.',
+        'message': 'Tebrikler! Davet kodunu kullandınız, +$added kredi hesabınıza eklendi.',
       };
     } catch (e) {
-      LogService.e("Apply referral code error", e);
-      return {'success': false, 'message': 'Referans kodu uygulanırken bir hata oluştu.'};
+      if (!_isFunctionUnavailable(e)) {
+        final msg = e is FirebaseFunctionsException
+            ? (e.message ?? 'Referans kodu uygulanamadı.')
+            : 'Referans kodu uygulanamadı.';
+        LogService.w("Apply referral code rejected: $msg");
+        return {'success': false, 'message': msg};
+      }
+      return await _applyReferralCodeFirestore(cleanCode);
+    }
+  }
+
+  Future<Map<String, dynamic>> _applyReferralCodeFirestore(String cleanCode) async {
+    final user = _currentUser;
+    if (user == null) {
+      return {'success': false, 'message': 'Oturum açmanız gerekmektedir.'};
+    }
+    try {
+      final inviterQuery = await _firestore
+          .collection('users')
+          .where('referralCode', isEqualTo: cleanCode)
+          .limit(1)
+          .get();
+
+      if (inviterQuery.docs.isEmpty) {
+        return {'success': false, 'message': 'Geçersiz referans kodu.'};
+      }
+
+      final inviterUid = inviterQuery.docs.first.id;
+      if (inviterUid == user.uid) {
+        return {'success': false, 'message': 'Kendi referans kodunuzu kullanamazsınız.'};
+      }
+
+      const int inviteeBonus = 10;
+      const int referrerBonus = 15;
+      int newBalance = 0;
+      String myName = 'Bir arkadaşın';
+
+      await _firestore.runTransaction((tx) async {
+        final userRef = _firestore.collection('users').doc(user.uid);
+        final snap = await tx.get(userRef);
+        if (!snap.exists) throw Exception('Kullanıcı profili bulunamadı.');
+
+        final data = snap.data()!;
+        if (data['hasUsedReferralCode'] == true) {
+          throw Exception('Daha önce referans kodu kullandınız.');
+        }
+
+        myName = (data['name']?.toString().trim().isNotEmpty == true)
+            ? data['name'].toString().trim()
+            : 'Bir arkadaşın';
+
+        final currentCredits = (data['credits'] as num?)?.toInt() ?? 0;
+        newBalance = currentCredits + inviteeBonus;
+        tx.update(userRef, {
+          'credits': newBalance,
+          'hasUsedReferralCode': true,
+          'referredBy': inviterUid,
+        });
+
+        // Spark-safe 2 yönlü ödül kaydı: davet eden kullanıcı açılışta +15 kredisini talep eder
+        final referralRef = _firestore.collection('referrals').doc(user.uid);
+        tx.set(referralRef, {
+          'inviteeUid': user.uid,
+          'inviteeName': myName,
+          'referrerUid': inviterUid,
+          'code': cleanCode,
+          'inviteeReward': inviteeBonus,
+          'referrerReward': referrerBonus,
+          'referrerClaimed': false,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      });
+
+      try {
+        await _firestore
+            .collection('users')
+            .doc(user.uid)
+            .collection('credit_transactions')
+            .add({
+          'amount': inviteeBonus,
+          'type': 'referral_bonus',
+          'description': 'Referans kodu kullanıldı: $cleanCode',
+          'createdAt': FieldValue.serverTimestamp(),
+          'timestamp': FieldValue.serverTimestamp(),
+        });
+      } catch (_) {}
+
+      // Davet eden kullanıcıya bildirim gönder
+      try {
+        await _firestore
+            .collection('users')
+            .doc(inviterUid)
+            .collection('notifications')
+            .add({
+          'type': 'referral',
+          'title': 'Davet Ödülü Kazandın!',
+          'body': '$myName davet kodunu kullandı. +$referrerBonus kredi hesabına tanımlanıyor.',
+          'senderId': user.uid,
+          'senderName': myName,
+          'isRead': false,
+          'isNotified': false,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      } catch (e) {
+        LogService.w("Referral notification warning: $e");
+      }
+
+      LogService.i("Referral code applied via Firestore fallback: $cleanCode (+$inviteeBonus, referrer +$referrerBonus queued)");
+      return {
+        'success': true,
+        'amount': inviteeBonus,
+        'newBalance': newBalance,
+        'message': 'Tebrikler! Davet kodunu kullandınız, +$inviteeBonus kredi hesabınıza eklendi.',
+      };
+    } catch (e) {
+      final msg = e.toString().replaceFirst('Exception: ', '');
+      LogService.w("Firestore referral fallback error: $msg");
+      return {'success': false, 'message': msg};
+    }
+  }
+
+  /// Mevcut kullanıcının profilini yükler; ağ hatası ile "doküman yok" durumunu ayırır.
+  Future<({UserProfile? profile, bool missing, bool networkError})> fetchCurrentProfileStatus() async {
+    final targetUid = _currentUser?.uid;
+    if (targetUid == null) {
+      return (profile: null, missing: true, networkError: false);
+    }
+
+    try {
+      final doc = await _firestore.collection('users').doc(targetUid).get();
+      if (!doc.exists) {
+        return (profile: null, missing: true, networkError: false);
+      }
+      final data = Map<String, dynamic>.from(doc.data()!);
+      if (data['isDeleted'] == true || data['status'] == 'deleted') {
+        return (profile: null, missing: true, networkError: false);
+      }
+      await _backfillOwnProfileFields(targetUid, data);
+      return (profile: UserProfile.fromMap(data), missing: false, networkError: false);
+    } catch (e) {
+      LogService.w("Server profile fetch failed, trying cache: $e");
+      try {
+        final cached = await _firestore
+            .collection('users')
+            .doc(targetUid)
+            .get(const GetOptions(source: Source.cache));
+        if (cached.exists && cached.data() != null) {
+          final data = Map<String, dynamic>.from(cached.data()!);
+          if (data['isDeleted'] == true || data['status'] == 'deleted') {
+            return (profile: null, missing: true, networkError: false);
+          }
+          return (profile: UserProfile.fromMap(data), missing: false, networkError: true);
+        }
+      } catch (_) {}
+      return (profile: null, missing: false, networkError: true);
+    }
+  }
+
+  Future<void> _backfillOwnProfileFields(String targetUid, Map<String, dynamic> data) async {
+    if (data['searchName'] == null && data['name'] != null) {
+      final sName = data['name'].toString().trim().toLowerCase();
+      try {
+        await _firestore.runTransaction((txn) async {
+          final fresh = await txn.get(_firestore.collection('users').doc(targetUid));
+          if (!fresh.exists) return;
+          if (fresh.data()?['searchName'] != null) return;
+          txn.update(_firestore.collection('users').doc(targetUid), {
+            'searchName': sName,
+          });
+        });
+        data['searchName'] = sName;
+      } catch (e) {
+        LogService.w("searchName backfill failed (non-critical): $e");
+      }
+    }
+
+    if (data['referralCode'] == null || data['referralCode'].toString().trim().isEmpty) {
+      final generatedCode = UserProfile.generateReferralCode(targetUid);
+      try {
+        await _firestore.collection('users').doc(targetUid).update({
+          'referralCode': generatedCode,
+        });
+        data['referralCode'] = generatedCode;
+      } catch (e) {
+        LogService.w("referralCode backfill failed (non-critical): $e");
+      }
     }
   }
 
@@ -141,9 +355,9 @@ class ProfileService {
           return null;
         }
 
-        // Backfill searchName atomically (yarış koşulunu önlemek için transaction).
-        // Not: Asıl güncelleme backend'de onUserProfileUpdated tetikleyicisi ile yapılmalı.
-        if (data['searchName'] == null && data['name'] != null) {
+        // Backfill searchName atomically (yalnızca kendi profilimiz için!)
+        final currentUid = _currentUser?.uid;
+        if (currentUid != null && targetUid == currentUid && data['searchName'] == null && data['name'] != null) {
           final sName = data['name'].toString().trim().toLowerCase();
           try {
             await _firestore.runTransaction((txn) async {
@@ -161,7 +375,6 @@ class ProfileService {
         }
 
         // Eski hesaplar için boş referralCode alanını güvenli şekilde doldur
-        final currentUid = _currentUser?.uid;
         if (currentUid != null &&
             targetUid == currentUid &&
             (data['referralCode'] == null ||
@@ -375,6 +588,8 @@ class ProfileService {
     List<String>? photoUrls,
     String? videoUrl,
     String? profileVoiceUrl,
+    bool clearVideo = false,
+    bool clearVoice = false,
     bool? isPremium,
     bool? isVerified,
     bool? isGhostMode,
@@ -396,9 +611,9 @@ class ProfileService {
       updates['name'] = name;
       updates['searchName'] = name.trim().toLowerCase();
     }
-    if (bio != null) updates['bio'] = bio;
-    if (job != null) updates['job'] = job;
-    if (education != null) updates['education'] = education;
+    if (bio != null) updates['bio'] = bio.trim().isEmpty ? null : bio.trim();
+    if (job != null) updates['job'] = job.trim().isEmpty ? null : job.trim();
+    if (education != null) updates['education'] = education.trim().isEmpty ? null : education.trim();
     if (age != null) {
       final safeAge = age < 18 ? 18 : age;
       updates['age'] = safeAge;
@@ -408,10 +623,20 @@ class ProfileService {
     }
     if (country != null) updates['country'] = country;
     if (interests != null) updates['interests'] = interests;
-    if (relationshipGoal != null) updates['relationshipGoal'] = relationshipGoal;
+    if (relationshipGoal != null) {
+      updates['relationshipGoal'] = relationshipGoal.trim().isEmpty ? null : relationshipGoal.trim();
+    }
     if (photoUrls != null) updates['photoUrls'] = photoUrls;
-    if (videoUrl != null) updates['videoUrl'] = videoUrl;
-    if (profileVoiceUrl != null) updates['profileVoiceUrl'] = profileVoiceUrl;
+    if (clearVideo) {
+      updates['videoUrl'] = null;
+    } else if (videoUrl != null) {
+      updates['videoUrl'] = videoUrl;
+    }
+    if (clearVoice) {
+      updates['profileVoiceUrl'] = null;
+    } else if (profileVoiceUrl != null) {
+      updates['profileVoiceUrl'] = profileVoiceUrl;
+    }
     if (isPremium != null) updates['isPremium'] = isPremium;
     if (isVerified != null) updates['isVerified'] = isVerified;
     if (isGhostMode != null) updates['isGhostMode'] = isGhostMode;

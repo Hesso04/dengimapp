@@ -47,6 +47,7 @@ class FeatureActionModal extends StatefulWidget {
 
 class _FeatureActionModalState extends State<FeatureActionModal> {
   bool _isAdLoading = false;
+  bool _isSpending = false;
 
   String get _featureTitle {
     switch (widget.featureType) {
@@ -92,15 +93,27 @@ class _FeatureActionModalState extends State<FeatureActionModal> {
     }
   }
 
+  String get _canonicalAction {
+    switch (widget.featureType) {
+      case DiscoverFeatureType.superLike:
+        return 'super_like';
+      case DiscoverFeatureType.rewind:
+        return 'undo';
+      case DiscoverFeatureType.boost:
+        return 'boost';
+    }
+  }
+
   Future<void> _useWithCredits() async {
+    if (_isSpending) return;
     final creditProvider = context.read<CreditProvider>();
     if (creditProvider.balance < _creditCost) {
       HapticFeedback.vibrate();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Yetersiz Bakiye! Bu işlem için $_creditCost Kredi gerekiyor. (Mevcut: ${creditProvider.balance})',
-            style: GoogleFonts.outfit(fontWeight: FontWeight.bold, color: Colors.white),
+            'Yetersiz bakiye! Bu işlem için $_creditCost kredi gerekiyor. (Mevcut: ${creditProvider.balance})',
+            style: GoogleFonts.outfit(fontWeight: FontWeight.w600, color: Colors.white),
           ),
           backgroundColor: AppColors.error,
           behavior: SnackBarBehavior.floating,
@@ -109,18 +122,32 @@ class _FeatureActionModalState extends State<FeatureActionModal> {
       return;
     }
 
-    final success = await creditProvider.spendCredits(_creditCost, "$_featureTitle Kullanımı");
-    if (success && mounted) {
-      HapticFeedback.mediumImpact();
-      Navigator.pop(context);
-      widget.onActivated();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('🚀 $_featureTitle aktif edildi! (-$_creditCost Kredi)', style: GoogleFonts.outfit(fontWeight: FontWeight.bold, color: Colors.white)),
-          backgroundColor: AppColors.success,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+    _isSpending = true;
+    try {
+      final success = await creditProvider.spendCredits(_creditCost, _canonicalAction);
+      if (!mounted) return;
+      if (success) {
+        HapticFeedback.mediumImpact();
+        Navigator.pop(context);
+        widget.onActivated();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('$_featureTitle aktif edildi (-$_creditCost kredi).', style: GoogleFonts.outfit(fontWeight: FontWeight.w600, color: Colors.white)),
+            backgroundColor: AppColors.success,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('İşlem tamamlanamadı, lütfen tekrar deneyin.', style: GoogleFonts.outfit(fontWeight: FontWeight.w600, color: Colors.white)),
+            backgroundColor: AppColors.error,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } finally {
+      _isSpending = false;
     }
   }
 
@@ -130,6 +157,17 @@ class _FeatureActionModalState extends State<FeatureActionModal> {
 
     AdService().showRewardedAd(
       tier: tier,
+      onAdUnavailable: () {
+        if (!mounted) return;
+        setState(() => _isAdLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Reklam şu an yüklenemedi, biraz sonra tekrar deneyin.', style: GoogleFonts.outfit(fontWeight: FontWeight.w600, color: Colors.white)),
+            backgroundColor: AppColors.error,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      },
       onReward: (amount) async {
         if (mounted) {
           setState(() => _isAdLoading = false);
@@ -137,7 +175,7 @@ class _FeatureActionModalState extends State<FeatureActionModal> {
           widget.onActivated();
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('🎬 Reklam ödülü ile $_featureTitle aktif edildi!', style: GoogleFonts.outfit(fontWeight: FontWeight.bold, color: Colors.white)),
+              content: Text('$_featureTitle ücretsiz aktif edildi.', style: GoogleFonts.outfit(fontWeight: FontWeight.w600, color: Colors.white)),
               backgroundColor: AppColors.success,
               behavior: SnackBarBehavior.floating,
             ),
@@ -146,7 +184,7 @@ class _FeatureActionModalState extends State<FeatureActionModal> {
       },
     );
 
-    Future.delayed(const Duration(seconds: 4), () {
+    Future.delayed(const Duration(seconds: 6), () {
       if (mounted && _isAdLoading) {
         setState(() => _isAdLoading = false);
       }
@@ -156,19 +194,23 @@ class _FeatureActionModalState extends State<FeatureActionModal> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final cardColor = isDark ? const Color(0xFF14161B) : Colors.white;
-    final textColor = isDark ? Colors.white : Colors.black87;
-    final subtitleColor = isDark ? Colors.white70 : Colors.black54;
+    final cardColor = isDark ? const Color(0xFF161618) : Colors.white;
+    final rowColor = isDark ? const Color(0xFF202024) : const Color(0xFFF4F4F5);
+    final borderColor = isDark ? const Color(0xFF27272A) : const Color(0xFFE4E4E7);
+    final textColor = isDark ? const Color(0xFFFAFAFA) : const Color(0xFF111113);
+    final subtitleColor = isDark ? const Color(0xFFA1A1AA) : const Color(0xFF52525B);
+    final ctaBg = isDark ? Colors.white : const Color(0xFF18181B);
+    final ctaFg = isDark ? const Color(0xFF111113) : Colors.white;
 
     return Container(
       decoration: BoxDecoration(
         color: cardColor,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
       padding: EdgeInsets.only(
-        left: 24,
-        right: 24,
-        top: 20,
+        left: 20,
+        right: 20,
+        top: 14,
         bottom: MediaQuery.of(context).padding.bottom + 20,
       ),
       child: Column(
@@ -176,7 +218,7 @@ class _FeatureActionModalState extends State<FeatureActionModal> {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Container(
-            width: 40,
+            width: 36,
             height: 4,
             decoration: BoxDecoration(
               color: isDark ? Colors.white24 : Colors.black12,
@@ -185,37 +227,27 @@ class _FeatureActionModalState extends State<FeatureActionModal> {
           ),
           const SizedBox(height: 20),
 
-          // İkon
           Container(
-            padding: const EdgeInsets.all(18),
+            padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFFFFD700), Color(0xFFFFA500)],
-              ),
+              color: rowColor,
               shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFFFFD700).withValues(alpha: 0.3),
-                  blurRadius: 16,
-                  spreadRadius: 2,
-                ),
-              ],
+              border: Border.all(color: borderColor),
             ),
-            child: Icon(_featureIcon, color: Colors.black, size: 36),
+            child: Icon(_featureIcon, color: textColor, size: 28),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
 
           Text(
             _featureTitle,
             textAlign: TextAlign.center,
             style: GoogleFonts.outfit(
-              fontSize: 20,
-              fontWeight: FontWeight.w900,
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
               color: textColor,
-              letterSpacing: 0.5,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Text(
             _featureDescription,
             textAlign: TextAlign.center,
@@ -225,157 +257,119 @@ class _FeatureActionModalState extends State<FeatureActionModal> {
               height: 1.4,
             ),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 20),
 
-          // 1. Seçenek: Kredi İle Kullan
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1E212A) : const Color(0xFFF5F7FA),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: isDark ? const Color(0xFF262934) : const Color(0xFFEEEEEE)),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.bolt_rounded, color: Color(0xFFFFD700), size: 28),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Kredi İle Aktif Et',
-                        style: GoogleFonts.outfit(fontWeight: FontWeight.bold, color: textColor, fontSize: 14),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '$_creditCost Kredi harcayarak tek seferlik kullanın',
-                        style: GoogleFonts.outfit(color: subtitleColor, fontSize: 11),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                ElevatedButton(
-                  onPressed: _useWithCredits,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFFFD700),
-                    foregroundColor: Colors.black,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                  child: Text('-$_creditCost Kredi', style: GoogleFonts.outfit(fontWeight: FontWeight.w900, fontSize: 11)),
-                ),
-              ],
-            ),
+          _buildOptionRow(
+            rowColor: rowColor,
+            borderColor: borderColor,
+            icon: Icons.toll_rounded,
+            title: 'Kredi ile kullan',
+            subtitle: '$_creditCost kredi harcayarak tek seferlik aç',
+            buttonLabel: '-$_creditCost Kredi',
+            textColor: textColor,
+            subtitleColor: subtitleColor,
+            ctaBg: ctaBg,
+            ctaFg: ctaFg,
+            filled: true,
+            onPressed: _useWithCredits,
+          ),
+          const SizedBox(height: 10),
+          _buildOptionRow(
+            rowColor: rowColor,
+            borderColor: borderColor,
+            icon: Icons.play_circle_outline_rounded,
+            title: 'Reklam izle ve aç',
+            subtitle: 'Kısa video reklam izleyerek ücretsiz kullan',
+            buttonLabel: 'İzle',
+            isLoading: _isAdLoading,
+            textColor: textColor,
+            subtitleColor: subtitleColor,
+            ctaBg: ctaBg,
+            ctaFg: ctaFg,
+            filled: false,
+            onPressed: _isAdLoading ? null : _useWithAd,
+          ),
+          const SizedBox(height: 10),
+          _buildOptionRow(
+            rowColor: rowColor,
+            borderColor: borderColor,
+            icon: Icons.workspace_premium_outlined,
+            title: 'Premium ile sınırsız',
+            subtitle: 'Tüm özelliklere kesintisiz eriş',
+            buttonLabel: 'Paketler',
+            textColor: textColor,
+            subtitleColor: subtitleColor,
+            ctaBg: ctaBg,
+            ctaFg: ctaFg,
+            filled: false,
+            onPressed: () {
+              Navigator.pop(context);
+              Navigator.push(context, MaterialPageRoute(builder: (_) => const PremiumOfferScreen()));
+            },
           ),
           const SizedBox(height: 12),
-
-          // 2. Seçenek: Reklam İzleyerek Kullan
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1E212A) : const Color(0xFFF5F7FA),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: isDark ? const Color(0xFF262934) : const Color(0xFFEEEEEE)),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.play_circle_fill_rounded, color: AppColors.primary, size: 28),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Ücretsiz Reklam İzle',
-                        style: GoogleFonts.outfit(fontWeight: FontWeight.bold, color: textColor, fontSize: 14),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Kısa bir video reklam izleyin, ücretsiz aktif olsun',
-                        style: GoogleFonts.outfit(color: subtitleColor, fontSize: 11),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                ElevatedButton(
-                  onPressed: _isAdLoading ? null : _useWithAd,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                  child: _isAdLoading
-                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                      : Text('İZLE & AÇ', style: GoogleFonts.outfit(fontWeight: FontWeight.w900, fontSize: 11)),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          // 3. Seçenek: Premium Pakete Geç
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1E212A) : const Color(0xFFF5F7FA),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: isDark ? const Color(0xFF262934) : const Color(0xFFEEEEEE)),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.workspace_premium_rounded, color: Color(0xFF9C27B0), size: 28),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Sınırsız Premium Paket',
-                        style: GoogleFonts.outfit(fontWeight: FontWeight.bold, color: textColor, fontSize: 14),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Tüm ayrıcalıklara ve sınırsız haklara sahip olun',
-                        style: GoogleFonts.outfit(color: subtitleColor, fontSize: 11),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                ElevatedButton(
-                  onPressed: () {
-                    Navigator.pop(context);
-                    Navigator.push(context, MaterialPageRoute(builder: (_) => const PremiumOfferScreen()));
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF9C27B0),
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                  child: Text('PAKETLER', style: GoogleFonts.outfit(fontWeight: FontWeight.w900, fontSize: 11)),
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 16),
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: Text('VAZGEÇ', style: GoogleFonts.outfit(fontWeight: FontWeight.bold, color: subtitleColor)),
+            child: Text('Vazgeç', style: GoogleFonts.outfit(fontWeight: FontWeight.w600, color: subtitleColor)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOptionRow({
+    required Color rowColor,
+    required Color borderColor,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required String buttonLabel,
+    required Color textColor,
+    required Color subtitleColor,
+    required Color ctaBg,
+    required Color ctaFg,
+    required bool filled,
+    bool isLoading = false,
+    VoidCallback? onPressed,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: rowColor,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: borderColor),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: textColor, size: 22),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(title, style: GoogleFonts.outfit(fontWeight: FontWeight.w600, color: textColor, fontSize: 14)),
+                const SizedBox(height: 2),
+                Text(subtitle, style: GoogleFonts.outfit(color: subtitleColor, fontSize: 12)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          ElevatedButton(
+            onPressed: onPressed,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: filled ? ctaBg : Colors.transparent,
+              foregroundColor: filled ? ctaFg : textColor,
+              elevation: 0,
+              side: filled ? null : BorderSide(color: borderColor),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            child: isLoading
+                ? SizedBox(width: 14, height: 14, child: CircularProgressIndicator(color: textColor, strokeWidth: 2))
+                : Text(buttonLabel, style: GoogleFonts.outfit(fontWeight: FontWeight.w600, fontSize: 12)),
           ),
         ],
       ),

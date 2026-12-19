@@ -6,6 +6,8 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/providers/user_provider.dart';
 import '../../../core/extensions/string_extensions.dart';
+import '../../../core/widgets/tactile_scale.dart';
+import '../../../core/widgets/tier_badge.dart';
 import '../../auth/models/user_profile.dart';
 
 class DiscoverUserCard extends StatefulWidget {
@@ -54,19 +56,23 @@ class _DiscoverUserCardState extends State<DiscoverUserCard> {
   void _calculateDistanceValue() {
     final currentUser = context.read<UserProvider>().currentUser;
     final user = widget.user;
-    if (currentUser?.latitude != null && currentUser?.longitude != null &&
-        user.latitude != null && user.longitude != null &&
-        user.latitude != 0 && user.longitude != 0) {
+    if (currentUser?.latitude != null &&
+        currentUser?.longitude != null &&
+        currentUser!.latitude != 0 &&
+        currentUser.longitude != 0 &&
+        user.latitude != null &&
+        user.longitude != null &&
+        user.latitude != 0 &&
+        user.longitude != 0) {
       _distance = _calculateDistance(
-        currentUser!.latitude!,
+        currentUser.latitude!,
         currentUser.longitude!,
         user.latitude!,
         user.longitude!,
       );
     } else {
-      // Koordinat eksikse kullanıcı ID'sinden gerçeğe yakın tutarlı mesafe üret
-      final hash = user.uid.hashCode.abs();
-      _distance = (hash % 25) + 1.5; // 1.5 - 26 km arası tutarlı mesafe
+      // Gerçek konum yoksa sahte mesafe gösterme
+      _distance = null;
     }
   }
 
@@ -74,421 +80,494 @@ class _DiscoverUserCardState extends State<DiscoverUserCard> {
   Widget build(BuildContext context) {
     final showLike = widget.percentX > 0.2;
     final showNope = widget.percentX < -0.2;
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final borderColor = isDark ? const Color(0xFF262629) : const Color(0xFFEEEEEE);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final borderColor = isDark ? AppColors.borderDark : AppColors.borderLight;
     final bool isBoosted = widget.user.isBoosted;
+    final bool isPlatinum = TierBadge.resolveEffectiveTier(
+          tier: widget.user.subscriptionTier,
+          isPremium: widget.user.isPremium,
+        ) ==
+        'platinum';
 
-    // Responsive kart yüksekliği: küçük ekranlarda taşma engellenir
     final screenHeight = MediaQuery.of(context).size.height;
-    final cardHeight = screenHeight * 0.45 < 350 ? screenHeight * 0.45 : 350.0;
+    final cardHeight = (screenHeight * 0.56).clamp(420.0, 540.0);
 
     return RepaintBoundary(
-      child: GestureDetector(
+      child: TactileScale(
+        scaleFactor: 0.985,
         onTap: widget.onTap,
         child: Container(
-            height: cardHeight,
-            width: double.infinity,
-            padding: isBoosted ? const EdgeInsets.all(2.5) : EdgeInsets.zero,
-            decoration: BoxDecoration(
-              gradient: isBoosted
-                  ? const LinearGradient(
-                      colors: [Color(0xFFFF9900), Color(0xFFFF0055), Color(0xFFFFD700)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    )
-                  : null,
-              color: isBoosted ? null : (theme.cardTheme.color ?? theme.colorScheme.surface),
-              borderRadius: BorderRadius.circular(22),
-              border: isBoosted ? null : Border.all(color: borderColor, width: 1.0),
-              boxShadow: isBoosted
-                  ? [
-                      BoxShadow(
-                        color: const Color(0xFFFF4B55).withValues(alpha: 0.5),
-                        blurRadius: 20,
-                        spreadRadius: 3,
-                      ),
-                      BoxShadow(
-                        color: const Color(0xFFFFD700).withValues(alpha: 0.4),
-                        blurRadius: 10,
-                        spreadRadius: 1,
-                      ),
-                    ]
-                  : (isDark ? null : [AppColors.neoShadowLarge]),
+          height: cardHeight,
+          width: double.infinity,
+          decoration: BoxDecoration(
+            color: isDark ? AppColors.cardDark : Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: isBoosted
+                  ? (isDark ? Colors.white70 : AppColors.black)
+                  : (isPlatinum
+                      ? (isDark ? Colors.white38 : AppColors.black.withValues(alpha: 0.45))
+                      : borderColor),
+              width: isBoosted ? 1.6 : (isPlatinum ? 1.3 : 1.0),
             ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(19),
-              child: Stack(
-                fit: StackFit.expand,
-                children: _buildStackChildren(showLike, showNope, isBoosted),
-              ),
+            boxShadow: isDark ? null : [AppColors.neoShadow],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(19),
+            child: Stack(
+              fit: StackFit.expand,
+              children: _buildStackChildren(showLike, showNope, isBoosted),
+            ),
           ),
         ),
       ),
     );
   }
 
-  List<Widget> _buildStackChildren(bool showLike, bool showNope, [bool isBoosted = false]) {
+  List<Widget> _buildStackChildren(bool showLike, bool showNope, bool isBoosted) {
     final user = widget.user;
     final percentX = widget.percentX;
-    final photoUrls = user.photoUrls ?? [user.imageUrl];
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final borderColor = isDark ? const Color(0xFF262629) : const Color(0xFFEEEEEE);
-    final elementColor = isDark ? Colors.white : Colors.black;
+    final photoUrls = (user.photoUrls != null && user.photoUrls!.isNotEmpty)
+        ? user.photoUrls!
+        : [user.imageUrl];
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final goalLabel = _getGoalLabel(user.relationshipGoal);
+
+    final locationParts = <String>[];
+    if (user.city != null && user.city!.trim().isNotEmpty) {
+      locationParts.add(user.city!.trim());
+    } else if (user.country.trim().isNotEmpty) {
+      locationParts.add(user.country.trim());
+    }
+    if (_distance != null) {
+      locationParts.add('${_distance!.toStringAsFixed(1)} km');
+    }
+    final locationText = locationParts.join(' • ');
 
     final children = <Widget>[
-      // Multi-photo PageView (High-res images)
+      // Fotoğraf galerisi
       PageView.builder(
         itemCount: photoUrls.length,
         onPageChanged: (index) {
           setState(() => _currentPhotoIndex = index);
         },
         itemBuilder: (context, index) {
-          return CachedNetworkImage(
+          final img = CachedNetworkImage(
             imageUrl: photoUrls[index],
             fit: BoxFit.cover,
-            placeholder: (context, url) => Container(color: Colors.black12),
+            placeholder: (context, url) => Container(
+              color: isDark ? const Color(0xFF1A1A1D) : const Color(0xFFECECEF),
+            ),
             errorWidget: (context, url, error) => Container(
-              color: isDark ? const Color(0xFF1B1B1D) : Colors.white,
-              child: const Icon(Icons.person, size: 60, color: Colors.black12),
+              color: isDark ? const Color(0xFF1A1A1D) : const Color(0xFFECECEF),
+              child: Icon(
+                Icons.person_outline_rounded,
+                size: 72,
+                color: isDark ? Colors.white24 : Colors.black26,
+              ),
             ),
           );
+          if (index == 0) {
+            return Hero(tag: 'discover_photo_${user.uid}', child: img);
+          }
+          return img;
         },
       ),
-      // Boost Badge
-      if (isBoosted)
-        Positioned(
-          top: 16,
-          left: 16,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+
+      // Üstte çok hafif scrim (fotoğraf göstergeleri için)
+      const Positioned(
+        top: 0,
+        left: 0,
+        right: 0,
+        height: 72,
+        child: IgnorePointer(
+          child: DecoratedBox(
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFFFF9900), Color(0xFFFF0055), Color(0xFF9000FF)],
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0x55000000), Colors.transparent],
               ),
-              borderRadius: BorderRadius.circular(14),
-              boxShadow: const [
-                BoxShadow(color: Color(0xFFFF0055), blurRadius: 12, spreadRadius: 1)
-              ],
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.bolt_rounded, color: Colors.white, size: 16),
-                const SizedBox(width: 4),
-                Text(
-                  '⚡ ÖNE ÇIKARILAN PROFİL',
-                  style: GoogleFonts.outfit(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 11,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-              ],
             ),
           ),
         ),
-      Positioned(
-        top: 24,
-        right: 24,
-        child: Row(
-          children: [
-            if (user.videoUrl != null)
-              Container(
-                margin: const EdgeInsets.only(right: 8),
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.8),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.play_arrow_rounded, color: Colors.black, size: 16),
-              ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF1F1F23) : Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: borderColor, width: 1.0),
-                boxShadow: isDark ? null : [AppColors.neoShadowSmall],
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 10, height: 10, 
-                    decoration: BoxDecoration(
-                      color: user.isOnline ? AppColors.green : AppColors.red, 
-                      shape: BoxShape.circle,
-                      border: Border.all(color: elementColor, width: 1.5),
-                    )
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    user.isOnline ? 'AKTİF' : _getLastSeenText(user), 
-                    style: GoogleFonts.outfit(
-                      fontSize: 10, 
-                      fontWeight: FontWeight.w900, 
-                      color: elementColor, 
-                    )
-                  ),
+      ),
+
+      // Altta yumuşak koyu scrim (yüzleri kapatmayan, yüksek okunabilirlik)
+      const Positioned(
+        bottom: 0,
+        left: 0,
+        right: 0,
+        height: 230,
+        child: IgnorePointer(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.bottomCenter,
+                end: Alignment.topCenter,
+                colors: [
+                  Color(0xE6000000),
+                  Color(0x99000000),
+                  Color(0x22000000),
+                  Colors.transparent,
                 ],
+                stops: [0.0, 0.45, 0.8, 1.0],
               ),
+            ),
+          ),
+        ),
+      ),
+
+      // Çoklu fotoğraf göstergeleri (üstte çubuk şeklinde)
+      if (photoUrls.length > 1)
+        Positioned(
+          top: 8,
+          left: 12,
+          right: 12,
+          child: Row(
+            children: List.generate(
+              photoUrls.length,
+              (index) => Expanded(
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  height: _currentPhotoIndex == index ? 3.5 : 2.5,
+                  margin: const EdgeInsets.symmetric(horizontal: 2),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(2),
+                    color: _currentPhotoIndex == index
+                        ? Colors.white
+                        : Colors.white.withValues(alpha: 0.35),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+
+      // Üst rozet satırı (sol: Boost, sağ: Video + Aktiflik)
+      Positioned(
+        top: photoUrls.length > 1 ? 18 : 14,
+        left: 14,
+        right: 14,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            if (isBoosted)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.72),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: Colors.white30, width: 0.8),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.bolt_rounded, color: Colors.white, size: 14),
+                    const SizedBox(width: 4),
+                    Text(
+                      'ÖNE ÇIKAN',
+                      style: GoogleFonts.outfit(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 10,
+                        letterSpacing: 0.6,
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else
+              const SizedBox.shrink(),
+
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (user.videoUrl != null && user.videoUrl!.isNotEmpty)
+                  Container(
+                    margin: const EdgeInsets.only(right: 6),
+                    padding: const EdgeInsets.all(5),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.62),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white24, width: 0.8),
+                    ),
+                    child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 14),
+                  ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.62),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: Colors.white24, width: 0.8),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: user.isOnline ? const Color(0xFF22C55E) : Colors.white54,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        user.isOnline ? 'Aktif' : _getLastSeenText(user),
+                        style: GoogleFonts.outfit(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ],
         ),
       ),
-      // Photo Indicators
-      if (photoUrls.length > 1)
-        Positioned(
-          top: 12,
-          left: 0,
-          right: 0,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: List.generate(
-              photoUrls.length,
-              (index) => Container(
-                width: 10,
-                height: 10,
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: _currentPhotoIndex == index
-                    ? AppColors.primary
-                    : Colors.white.withValues(alpha: 0.6),
-                  border: Border.all(color: borderColor, width: 1.0),
-                  boxShadow: const [
-                    BoxShadow(color: Colors.black26, offset: Offset(1, 1)),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      // User Info
+
+      // Alt bilgi & sade monokrom aksiyon butonları (yüzü kapatmayan scrim üstünde)
       Positioned(
-        bottom: 10,
-        left: 10,
-        right: 10,
-        child: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF121418) : Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: borderColor, width: 1.0),
-            boxShadow: isDark ? null : [AppColors.neoShadowSmall],
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '${user.name.toTitleCase()}, ${user.age}',
-                      style: GoogleFonts.outfit(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w900,
-                        color: elementColor,
-                        letterSpacing: -0.3,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+        bottom: 16,
+        left: 16,
+        right: 16,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    '${user.name.toTitleCase()}, ${user.age}',
+                    style: GoogleFonts.outfit(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                      letterSpacing: -0.4,
                     ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  if (user.isVerified) ...[
-                    const SizedBox(width: 6),
-                    const Icon(Icons.verified, color: Colors.blue, size: 18),
-                  ],
+                ),
+                if (user.isVerified) ...[
+                  const SizedBox(width: 6),
+                  const Icon(Icons.verified_rounded, color: Colors.white, size: 20),
                 ],
-              ),
-              const SizedBox(height: 4),
-              Row(
+                if (TierBadge.hasBadge(
+                  tier: user.subscriptionTier,
+                  isPremium: user.isPremium,
+                )) ...[
+                  const SizedBox(width: 8),
+                  TierBadge(
+                    tier: user.subscriptionTier,
+                    isPremium: user.isPremium,
+                    size: TierBadgeSize.compact,
+                    onPhoto: true,
+                  ),
+                ],
+              ],
+            ),
+            if (goalLabel.isNotEmpty || (user.job != null && user.job!.trim().isNotEmpty)) ...[
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  if (user.relationshipGoal != null) ...[
+                  if (goalLabel.isNotEmpty)
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
                       decoration: BoxDecoration(
-                        color: AppColors.primary,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: borderColor, width: 0.5),
+                        color: Colors.white.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.white24, width: 0.7),
                       ),
                       child: Text(
-                        _getGoalLabel(user.relationshipGoal).toUpperCase(),
+                        goalLabel,
                         style: GoogleFonts.outfit(
-                          fontSize: 9,
+                          fontSize: 11,
                           color: Colors.white,
-                          fontWeight: FontWeight.w900,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 6),
-                  ],
-                  Expanded(
-                    child: Text(
-                      (user.job != null && user.job!.isNotEmpty ? user.job! : '').toUpperCase(),
+                  if (user.job != null && user.job!.trim().isNotEmpty)
+                    Text(
+                      user.job!.trim(),
                       style: GoogleFonts.outfit(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        color: elementColor.withValues(alpha: 0.6),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: Colors.white.withValues(alpha: 0.88),
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                  ),
                 ],
               ),
-              const SizedBox(height: 4),
+            ],
+            if (locationText.isNotEmpty) ...[
+              const SizedBox(height: 5),
               Row(
                 children: [
-                  Icon(Icons.location_on, color: AppColors.primary, size: 13),
-                  const SizedBox(width: 3),
-                  Text(
-                    '${user.country.isNotEmpty ? "${user.country.toUpperCase()} • " : ""}${_distance?.toStringAsFixed(1) ?? "3"} KM UZAKTA',
-                    style: GoogleFonts.outfit(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w900,
-                      color: elementColor,
-                      letterSpacing: 0.2,
+                  Icon(Icons.location_on_outlined, color: Colors.white.withValues(alpha: 0.8), size: 14),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      locationText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.outfit(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                        color: Colors.white.withValues(alpha: 0.85),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  _buildMiniCircleButton(
-                    onTap: widget.onDislike,
-                    icon: Icons.close_rounded,
-                    color: Colors.redAccent,
-                    iconSize: 18,
-                    size: 38,
-                  ),
-                  _buildMiniCircleButton(
-                    onTap: widget.onSuperLike,
-                    icon: Icons.star_rounded,
-                    color: Colors.amber,
-                    iconSize: 20,
-                    size: 42,
-                  ),
-                  _buildMiniCircleButton(
-                    onTap: widget.onLike,
-                    icon: Icons.favorite_rounded,
-                    color: AppColors.primary,
-                    iconSize: 20,
-                    size: 42,
                   ),
                 ],
               ),
             ],
-          ),
+            const SizedBox(height: 14),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                _buildActionCircle(
+                  onTap: widget.onDislike,
+                  icon: Icons.close_rounded,
+                  bgColor: Colors.black.withValues(alpha: 0.55),
+                  iconColor: Colors.white,
+                  borderColor: Colors.white30,
+                  size: 48,
+                  iconSize: 22,
+                ),
+                const SizedBox(width: 18),
+                _buildActionCircle(
+                  onTap: widget.onSuperLike,
+                  icon: Icons.star_rounded,
+                  bgColor: Colors.black.withValues(alpha: 0.55),
+                  iconColor: Colors.white,
+                  borderColor: Colors.white38,
+                  size: 44,
+                  iconSize: 20,
+                ),
+                const SizedBox(width: 18),
+                _buildActionCircle(
+                  onTap: widget.onLike,
+                  icon: Icons.favorite_rounded,
+                  bgColor: Colors.white,
+                  iconColor: const Color(0xFF111113),
+                  borderColor: Colors.white,
+                  size: 52,
+                  iconSize: 24,
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     ];
+
     if (showLike) {
-      children.add(Positioned(top: 60, left: 30, child: _buildSwipeLabel('LIKE', AppColors.success, percentX.abs())));
+      children.add(Positioned(
+        top: 64,
+        left: 24,
+        child: _buildSwipeLabel('BEĞEN', Colors.white, const Color(0xFF111113), percentX.abs()),
+      ));
     }
     if (showNope) {
-      children.add(Positioned(top: 60, right: 30, child: _buildSwipeLabel('NOPE', AppColors.error, percentX.abs())));
+      children.add(Positioned(
+        top: 64,
+        right: 24,
+        child: _buildSwipeLabel('GEÇ', Colors.black, Colors.white, percentX.abs()),
+      ));
     }
     return children;
   }
 
-  Widget _buildSwipeLabel(String text, Color color, double opacity) {
-    return Transform.rotate(
-      angle: text == 'NOPE' ? 0.3 : text == 'LIKE' ? -0.3 : 0,
+  Widget _buildSwipeLabel(String text, Color bg, Color fg, double opacity) {
+    final clamped = opacity.clamp(0.0, 1.0);
+    return Opacity(
+      opacity: clamped,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
         decoration: BoxDecoration(
-          color: Colors.white,
-          border: Border.all(color: Color(0xFFEEEEEE), width: 1.5),
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: [AppColors.neoShadowSmall],
+          color: bg.withValues(alpha: 0.9),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: fg.withValues(alpha: 0.4), width: 1.2),
         ),
         child: Text(
           text,
           style: GoogleFonts.outfit(
-            fontSize: 32,
-            fontWeight: FontWeight.w900,
-            color: color.withValues(alpha: opacity.clamp(0.0, 1.0)),
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 1.2,
+            color: fg,
           ),
         ),
       ),
     );
   }
 
-  String _getLastSeenText(dynamic user) {
-    final lastActive = user.lastActive;
-    
-    final now = DateTime.now();
-    final diff = now.difference(lastActive);
-    
-    if (diff.inMinutes < 5) return 'AZ ÖNCE';
-    if (diff.inMinutes < 60) return '${diff.inMinutes} DK ÖNCE';
-    if (diff.inHours < 24) return '${diff.inHours} SAAT ÖNCE';
-    if (diff.inDays < 7) return '${diff.inDays} GÜN ÖNCE';
-    return 'ÇEVRİM DIŞI';
+  String _getLastSeenText(UserProfile user) {
+    final diff = DateTime.now().difference(user.lastActive);
+    if (diff.inMinutes < 5) return 'Az önce';
+    if (diff.inMinutes < 60) return '${diff.inMinutes} dk önce';
+    if (diff.inHours < 24) return '${diff.inHours} sa önce';
+    if (diff.inDays < 7) return '${diff.inDays} g önce';
+    return 'Çevrimdışı';
   }
 
   double _calculateDistance(double lat1, double lon1, double lat2, double lon2) {
-    var p = 0.017453292519943295;
-    var c = math.cos;
-    var a = 0.5 - c((lat2 - lat1) * p)/2 + 
-          c(lat1 * p) * c(lat2 * p) * 
-          (1 - c((lon2 - lon1) * p))/2;
+    const p = 0.017453292519943295;
+    final c = math.cos;
+    final a = 0.5 -
+        c((lat2 - lat1) * p) / 2 +
+        c(lat1 * p) * c(lat2 * p) * (1 - c((lon2 - lon1) * p)) / 2;
     return 12742 * math.asin(math.sqrt(a));
   }
 
   String _getGoalLabel(String? key) {
-    switch (key) {
-      case 'serious': return '💍 Ciddi';
-      case 'casual': return '🥂 Eğlence';
-      case 'chat': return '☕ Sohbet';
-      case 'unsure': return '🤷‍♂️ Belirsiz';
-      default: return '';
+    switch (key?.trim()) {
+      case 'serious':
+        return 'Ciddi İlişki';
+      case 'casual':
+        return 'Eğlence';
+      case 'chat':
+        return 'Sohbet & Kahve';
+      case 'unsure':
+        return 'Akışına Bıraktım';
+      default:
+        return '';
     }
   }
 
-  Widget _buildMiniCircleButton({
+  Widget _buildActionCircle({
     required VoidCallback onTap,
     required IconData icon,
-    required Color color,
-    double iconSize = 20,
-    double size = 44,
+    required Color bgColor,
+    required Color iconColor,
+    required Color borderColor,
+    required double size,
+    required double iconSize,
   }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return GestureDetector(
+    return TactileScale(
+      scaleFactor: 0.88,
+      haptic: true,
       onTap: onTap,
       child: Container(
         width: size,
         height: size,
         decoration: BoxDecoration(
-          color: isDark
-              ? Colors.white.withValues(alpha: 0.12)
-              : Colors.white.withValues(alpha: 0.85),
+          color: bgColor,
           shape: BoxShape.circle,
-          border: Border.all(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.15)
-                : Colors.black.withValues(alpha: 0.08),
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.05),
-              blurRadius: 4,
-              offset: const Offset(0, 2),
-            ),
-          ],
+          border: Border.all(color: borderColor, width: 1),
         ),
-        child: Icon(
-          icon,
-          color: color,
-          size: iconSize,
-        ),
+        child: Icon(icon, color: iconColor, size: iconSize),
       ),
     );
   }

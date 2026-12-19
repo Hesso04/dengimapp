@@ -204,18 +204,20 @@ class ProfileMenuItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardBg = isDark ? AppColors.cardDark : Colors.white;
+    final border = isDark ? AppColors.borderDark : AppColors.borderLight;
+    final fg = isDark ? Colors.white : AppColors.black;
+
     return GestureDetector(
       onTap: onTap,
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: AppColors.surface,
+          color: cardBg,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: Colors.white.withAlpha(13),
-            width: 1,
-          ),
+          border: Border.all(color: border, width: 1),
         ),
         child: Row(
           children: [
@@ -253,7 +255,7 @@ class ProfileMenuItem extends StatelessWidget {
                 style: GoogleFonts.poppins(
                   fontSize: 16,
                   fontWeight: FontWeight.w500,
-                  color: Colors.white,
+                  color: fg,
                 ),
               ),
             ),
@@ -305,14 +307,15 @@ class _WatchEarnDialogState extends State<WatchEarnDialog> {
 
   void _watchAd() {
     final creditProvider = context.read<CreditProvider>();
+    final maxWatches = CreditService.maxDailyAdWatches;
     if (!creditProvider.canWatchAd) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Günlük reklam limitine ulaşıldı (10/10). Yarın tekrar gelin! 🎬',
-            style: GoogleFonts.outfit(fontWeight: FontWeight.w800, color: Colors.white),
+            'Günlük reklam limitine ulaşıldı ($maxWatches/$maxWatches). Yarın tekrar gelin.',
+            style: GoogleFonts.outfit(fontWeight: FontWeight.w700, color: Colors.white),
           ),
-          backgroundColor: Colors.black,
+          backgroundColor: const Color(0xFF18181B),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -324,6 +327,18 @@ class _WatchEarnDialogState extends State<WatchEarnDialog> {
 
     AdService().showRewardedAd(
       tier: tier,
+      onAdUnavailable: () {
+        if (mounted) {
+          setState(() => _isWatching = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Reklam şu an yüklenemedi, lütfen biraz sonra tekrar deneyin.'),
+              backgroundColor: AppColors.error,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+      },
       onReward: (amount) async {
         final success = await creditProvider.rewardAdWatch();
         if (mounted) {
@@ -334,8 +349,8 @@ class _WatchEarnDialogState extends State<WatchEarnDialog> {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(
-                  '🎉 Tebrikler! +3 Kredi Hesabınıza Eklendi!',
-                  style: GoogleFonts.outfit(fontWeight: FontWeight.bold, color: Colors.white),
+                  'Tebrikler! +${CreditService.rewardWatchAd} kredi hesabınıza eklendi.',
+                  style: GoogleFonts.outfit(fontWeight: FontWeight.w700, color: Colors.white),
                   textAlign: TextAlign.center,
                 ),
                 backgroundColor: AppColors.success,
@@ -428,7 +443,7 @@ class _WatchEarnDialogState extends State<WatchEarnDialog> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Her Reklam İzlemede +3 Kredi Kazan!',
+                    'Her Reklam İzlemede +${CreditService.rewardWatchAd} Kredi Kazan!',
                     style: GoogleFonts.outfit(
                       fontSize: 14,
                       fontWeight: FontWeight.w500,

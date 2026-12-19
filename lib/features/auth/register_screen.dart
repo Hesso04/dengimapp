@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/theme/app_colors.dart';
 import 'services/auth_service.dart';
 import '../create_profile/create_profile_screen.dart';
@@ -74,6 +75,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     try {
       await _authService.registerWithEmail(email, password);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('isFirstTime', false);
       
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

@@ -1,10 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:provider/provider.dart';
 import '../services/ad_service.dart';
 import '../../../core/providers/subscription_provider.dart';
+import '../../../core/providers/system_config_provider.dart';
 import '../../../core/services/feature_flag_service.dart';
-import 'package:flutter/foundation.dart';
 
 class DengimBannerAd extends StatefulWidget {
   const DengimBannerAd({super.key});
@@ -16,25 +17,30 @@ class DengimBannerAd extends StatefulWidget {
 class _DengimBannerAdState extends State<DengimBannerAd> {
   BannerAd? _bannerAd;
   bool _isLoaded = false;
+  bool _loadAttempted = false;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _loadAd();
+  void dispose() {
+    _bannerAd?.dispose();
+    super.dispose();
   }
 
-  void _loadAd() {
-    if (kIsWeb) return;
+  void _ensureAdLoaded(String tier, bool adsEnabled) {
+    if (kIsWeb || _loadAttempted) return;
+    if (!adsEnabled || !FeatureFlagService().shouldShowAds(tier)) return;
 
-    final tier = context.read<SubscriptionProvider>().currentTier;
-    if (!FeatureFlagService().shouldShowAds(tier)) return;
-
+    _loadAttempted = true;
+    _bannerAd?.dispose();
     _bannerAd = BannerAd(
       adUnitId: AdService().bannerAdUnitId,
       size: AdSize.banner,
       request: const AdRequest(),
       listener: BannerAdListener(
         onAdLoaded: (ad) {
+          if (!mounted) {
+            ad.dispose();
+            return;
+          }
           setState(() => _isLoaded = true);
         },
         onAdFailedToLoad: (ad, error) {
@@ -46,14 +52,30 @@ class _DengimBannerAdState extends State<DengimBannerAd> {
   }
 
   @override
-  void dispose() {
-    _bannerAd?.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    if (kIsWeb || !_isLoaded || _bannerAd == null) {
+    if (kIsWeb) return const SizedBox.shrink();
+
+    final tier = context.watch<SubscriptionProvider>().currentTier;
+    final adsEnabled = context.watch<SystemConfigProvider>().isAdsEnabled;
+
+    // Gold / Platinum veya reklamlar kapalıysa anında gizle ve mevcut reklamı temizle
+    if (!adsEnabled || !FeatureFlagService().shouldShowAds(tier)) {
+      if (_bannerAd != null) {
+        _bannerAd?.dispose();
+        _bannerAd = null;
+        _isLoaded = false;
+        _loadAttempted = false;
+      }
+      return const SizedBox.shrink();
+    }
+
+    if (!_loadAttempted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _ensureAdLoaded(tier, adsEnabled);
+      });
+    }
+
+    if (!_isLoaded || _bannerAd == null) {
       return const SizedBox.shrink();
     }
 

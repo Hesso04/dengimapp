@@ -19,6 +19,7 @@ class SystemConfigProvider extends ChangeNotifier {
   String _termsOfServiceUrl = 'https://dengim.app/terms';
   String _supportEmail = 'support@dengim.app';
   String _playStoreUrl = 'https://play.google.com/store/apps/details?id=dengim.kim';
+  String _appStoreUrl = 'https://apps.apple.com/app/dengim';
   String _appVersion = '1.3.6';
   bool _isMaintenanceMode = false;
   String _maintenanceMessage = 'Şu anda bakım çalışması yapıyoruz.';
@@ -47,6 +48,7 @@ class SystemConfigProvider extends ChangeNotifier {
   String get termsOfServiceUrl => _termsOfServiceUrl;
   String get supportEmail => _supportEmail;
   String get playStoreUrl => _playStoreUrl;
+  String get appStoreUrl => _appStoreUrl;
   String get appVersion => _appVersion;
   int get locationWeight => _locationWeight;
   int get interestsWeight => _interestsWeight;
@@ -122,6 +124,7 @@ class SystemConfigProvider extends ChangeNotifier {
     _termsOfServiceUrl = data['termsOfServiceUrl'] ?? _termsOfServiceUrl;
     _supportEmail = data['supportEmail'] ?? _supportEmail;
     _playStoreUrl = data['playStoreUrl'] ?? _playStoreUrl;
+    _appStoreUrl = data['appStoreUrl'] ?? _appStoreUrl;
     _appVersion = data['appVersion'] ?? _appVersion;
     
     // Resources'daki bakım modu değerlerini tercih et (yeni sistem)

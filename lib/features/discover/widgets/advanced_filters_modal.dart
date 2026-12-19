@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../../core/constants/app_interests.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../payment/premium_offer_screen.dart';
 
-/// Advanced Discovery Filters Modal
+/// Advanced Discovery Filters Modal — Calm Monochrome Light/Dark Design
 class AdvancedFiltersModal extends StatefulWidget {
   final Map<String, dynamic> currentFilters;
   final Function(Map<String, dynamic>) onApplyFilters;
+  final bool isPremium;
 
   const AdvancedFiltersModal({
     super.key,
@@ -14,8 +16,6 @@ class AdvancedFiltersModal extends StatefulWidget {
     required this.onApplyFilters,
     this.isPremium = false,
   });
-
-  final bool isPremium;
 
   @override
   State<AdvancedFiltersModal> createState() => _AdvancedFiltersModalState();
@@ -31,35 +31,14 @@ class _AdvancedFiltersModalState extends State<AdvancedFiltersModal> {
   late bool _hasPhotoOnly;
   late bool _onlineOnly;
 
-  final List<String> _allInterests = [
-    'Spor',
-    'Müzik',
-    'Sanat',
-    'Film',
-    'Okuma',
-    'Seyahat',
-    'Yeme-İçme',
-    'Fotoğrafçılık',
-    'Dans',
-    'Yoga',
-    'Oyun',
-    'Fitness',
-    'Moda',
-    'Doğa',
-    'Teknoloji',
-    'Girişimcilik',
-    'Tarih',
-    'Müze',
-    'Konser',
-    'Tiyatro',
-  ];
+  final List<String> _allInterests = AppInterests.all;
 
-  final List<Map<String, String>> _relationshipGoals = [
-    {'id': 'all', 'label': 'Tümü', 'emoji': '🌍'},
-    {'id': 'serious', 'label': 'Ciddi İlişki', 'emoji': '💍'},
-    {'id': 'casual', 'label': 'Eğlence', 'emoji': '🥂'},
-    {'id': 'chat', 'label': 'Sohbet', 'emoji': '☕'},
-    {'id': 'unsure', 'label': 'Belirsiz', 'emoji': '🤷'},
+  final List<Map<String, String>> _relationshipGoals = const [
+    {'id': 'all', 'label': 'Tümü'},
+    {'id': 'serious', 'label': 'Ciddi İlişki'},
+    {'id': 'casual', 'label': 'Eğlence'},
+    {'id': 'chat', 'label': 'Sohbet'},
+    {'id': 'unsure', 'label': 'Akışına Bıraktım'},
   ];
 
   @override
@@ -68,11 +47,10 @@ class _AdvancedFiltersModalState extends State<AdvancedFiltersModal> {
     final double minAge = (widget.currentFilters['minAge'] ?? 18).toDouble().clamp(18.0, 80.0);
     final double maxAge = (widget.currentFilters['maxAge'] ?? 50).toDouble().clamp(minAge, 80.0);
     _ageRange = RangeValues(minAge, maxAge);
-    _distance = (widget.currentFilters['maxDistance'] ?? 50).toDouble().clamp(1.0, 500.0);
-    _gender = widget.currentFilters['gender'] ?? 'all';
-    _selectedInterests =
-        List<String>.from(widget.currentFilters['interests'] ?? []);
-    _relationshipGoal = widget.currentFilters['relationshipGoal'];
+    _distance = (widget.currentFilters['maxDistance'] ?? 100).toDouble().clamp(1.0, 500.0);
+    _gender = (widget.currentFilters['gender'] ?? 'all').toString();
+    _selectedInterests = List<String>.from(widget.currentFilters['interests'] ?? []);
+    _relationshipGoal = widget.currentFilters['relationshipGoal']?.toString();
     _verifiedOnly = widget.currentFilters['verifiedOnly'] ?? false;
     _hasPhotoOnly = widget.currentFilters['hasPhotoOnly'] ?? true;
     _onlineOnly = widget.currentFilters['onlineOnly'] ?? false;
@@ -81,95 +59,106 @@ class _AdvancedFiltersModalState extends State<AdvancedFiltersModal> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bgColor = isDark ? const Color(0xFF14161B) : Colors.white;
-    final cardColor = isDark ? const Color(0xFF1E212A) : Colors.white;
-    final textColor = isDark ? Colors.white : Colors.black;
-    final borderColor = isDark ? const Color(0xFF2D313E) : const Color(0xFFEEEEEE);
+    final bgColor = isDark ? AppColors.cardDark : Colors.white;
+    final textColor = isDark ? Colors.white : AppColors.black;
+    final mutedColor = isDark ? AppColors.textSecondaryDark : AppColors.textSecondary;
+    final borderColor = isDark ? AppColors.borderDark : AppColors.borderLight;
+    final surfaceColor = isDark ? AppColors.surfaceDark : AppColors.surfaceLight;
 
     return Container(
       decoration: BoxDecoration(
         color: bgColor,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        border: Border.all(color: borderColor, width: 1.0),
+        border: Border(top: BorderSide(color: borderColor, width: 1.0)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           // Handle
           Container(
-            margin: const EdgeInsets.symmetric(vertical: 16),
-            width: 60,
-            height: 6,
+            margin: const EdgeInsets.only(top: 12, bottom: 10),
+            width: 40,
+            height: 4,
             decoration: BoxDecoration(
-              color: isDark ? Colors.white24 : Colors.black26,
-              borderRadius: BorderRadius.circular(3),
+              color: isDark ? Colors.white24 : Colors.black12,
+              borderRadius: BorderRadius.circular(2),
             ),
           ),
 
           // Header
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'FİLTRELER',
+                  'Filtreler',
                   style: GoogleFonts.outfit(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w900,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
                     color: textColor,
-                    letterSpacing: -1,
+                    letterSpacing: -0.4,
                   ),
                 ),
-                GestureDetector(
-                  onTap: _resetFilters,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary,
-                      borderRadius: BorderRadius.circular(12),
-                      boxShadow: isDark ? [] : [AppColors.neoShadowSmall],
-                    ),
-                    child: Text(
-                      'SIFIRLA',
-                      style: GoogleFonts.outfit(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 12,
-                        letterSpacing: 1,
-                      ),
+                TextButton(
+                  onPressed: _resetFilters,
+                  style: TextButton.styleFrom(
+                    foregroundColor: mutedColor,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  ),
+                  child: Text(
+                    'Sıfırla',
+                    style: GoogleFonts.outfit(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13.5,
                     ),
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 12),
           Divider(color: borderColor, height: 1, thickness: 1),
 
           // Content
           Expanded(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Age Range
-                  _buildSectionHeader('YAŞ ARALIĞI'),
-                  const SizedBox(height: 16),
+                  // Yaş Aralığı
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      _buildAgeChip(_ageRange.start.round().toString()),
-                      _buildAgeChip(_ageRange.end.round().toString()),
+                      _buildSectionHeader('Yaş Aralığı', textColor),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: surfaceColor,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: borderColor),
+                        ),
+                        child: Text(
+                          '${_ageRange.start.round()} - ${_ageRange.end.round()}',
+                          style: GoogleFonts.outfit(
+                            color: textColor,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
                     ],
                   ),
+                  const SizedBox(height: 8),
                   SliderTheme(
                     data: SliderThemeData(
-                      thumbColor: isDark ? Colors.white : Colors.black,
-                      activeTrackColor: AppColors.primary,
-                      inactiveTrackColor: isDark ? Colors.white12 : Colors.grey.shade300,
-                      trackHeight: 8,
+                      thumbColor: textColor,
+                      activeTrackColor: textColor,
+                      inactiveTrackColor: isDark ? Colors.white12 : const Color(0xFFE4E4E7),
+                      activeTickMarkColor: Colors.transparent,
+                      inactiveTickMarkColor: Colors.transparent,
+                      trackHeight: 4,
+                      rangeThumbShape: const RoundRangeSliderThumbShape(enabledThumbRadius: 9),
                     ),
                     child: RangeSlider(
                       values: _ageRange,
@@ -182,110 +171,118 @@ class _AdvancedFiltersModalState extends State<AdvancedFiltersModal> {
                     ),
                   ),
 
-                  const SizedBox(height: 32),
+                  const SizedBox(height: 24),
 
-                  // Distance
-                  _buildSectionHeader('MESAFE'),
-                  const SizedBox(height: 16),
+                  // Mesafe
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        '${_distance.round()} KM',
-                        style: GoogleFonts.outfit(
-                          color: textColor,
-                          fontSize: 24,
-                          fontWeight: FontWeight.w900,
+                      _buildSectionHeader('Maksimum Mesafe', textColor),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: surfaceColor,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: borderColor),
+                        ),
+                        child: Text(
+                          '${_distance.round()} km',
+                          style: GoogleFonts.outfit(
+                            color: textColor,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     ],
                   ),
+                  const SizedBox(height: 8),
                   SliderTheme(
                     data: SliderThemeData(
-                      thumbColor: isDark ? Colors.white : Colors.black,
-                      activeTrackColor: AppColors.primary,
-                      inactiveTrackColor: isDark ? Colors.white12 : Colors.grey.shade300,
-                      trackHeight: 8,
+                      thumbColor: textColor,
+                      activeTrackColor: textColor,
+                      inactiveTrackColor: isDark ? Colors.white12 : const Color(0xFFE4E4E7),
+                      activeTickMarkColor: Colors.transparent,
+                      inactiveTickMarkColor: Colors.transparent,
+                      trackHeight: 4,
+                      thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 9),
                     ),
                     child: Slider(
                       value: _distance,
                       min: 1,
                       max: 500,
-                      divisions: 99,
                       onChanged: (value) {
                         setState(() => _distance = value);
                       },
                     ),
                   ),
 
-                  const SizedBox(height: 32),
+                  const SizedBox(height: 24),
 
-                  // Gender
-                  _buildSectionHeader('CİNSİYET'),
-                  const SizedBox(height: 16),
+                  // Cinsiyet (taşmayan, dengeli)
+                  _buildSectionHeader('Cinsiyet', textColor),
+                  const SizedBox(height: 12),
                   Row(
                     children: [
-                      _buildGenderChip('all', 'TÜMÜ', Icons.people),
-                      const SizedBox(width: 12),
-                      _buildGenderChip('male', 'ERKEK', Icons.male),
-                      const SizedBox(width: 12),
-                      _buildGenderChip('female', 'KADIN', Icons.female),
+                      _buildGenderChip('all', 'Tümü', Icons.people_outline_rounded),
+                      const SizedBox(width: 10),
+                      _buildGenderChip('male', 'Erkek', Icons.male_rounded),
+                      const SizedBox(width: 10),
+                      _buildGenderChip('female', 'Kadın', Icons.female_rounded),
                     ],
                   ),
 
-                  const SizedBox(height: 32),
+                  const SizedBox(height: 28),
 
-                  // Relationship Goal
-                  _buildSectionHeader('İLİŞKİ HEDEFİ'),
-                  const SizedBox(height: 16),
+                  // İlişki Hedefi
+                  _buildSectionHeader('İlişki Hedefi', textColor),
+                  const SizedBox(height: 12),
                   Wrap(
-                    spacing: 12,
-                    runSpacing: 12,
+                    spacing: 8,
+                    runSpacing: 8,
                     children: _relationshipGoals.map((goal) {
-                      final isSelected = _relationshipGoal == goal['id'];
+                      final isAll = goal['id'] == 'all';
+                      final isSelected = isAll
+                          ? (_relationshipGoal == null || _relationshipGoal == 'all')
+                          : _relationshipGoal == goal['id'];
+                      final isLocked = !widget.isPremium && !isAll;
                       return GestureDetector(
                         onTap: () {
-                          if (!widget.isPremium) {
-                             Navigator.push(context, MaterialPageRoute(builder: (_) => const PremiumOfferScreen()));
-                             return;
+                          if (isLocked) {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => const PremiumOfferScreen()),
+                            );
+                            return;
                           }
                           setState(() {
-                            _relationshipGoal =
-                                isSelected ? null : goal['id'];
+                            _relationshipGoal = isAll ? null : (isSelected ? null : goal['id']);
                           });
                         },
                         child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 12,
-                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                           decoration: BoxDecoration(
-                            color: isSelected ? AppColors.primary : cardColor,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: isSelected ? AppColors.primary : borderColor, width: 1.0),
-                            boxShadow: [
-                              if (isSelected && !isDark) AppColors.neoShadowSmall,
-                            ],
+                            color: isSelected ? textColor : surfaceColor,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: isSelected ? textColor : borderColor,
+                              width: 1,
+                            ),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
-                                goal['emoji']!,
-                                style: const TextStyle(fontSize: 18),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                goal['label']!.toUpperCase(),
+                                goal['label']!,
                                 style: GoogleFonts.outfit(
-                                  color: isSelected ? Colors.white : textColor,
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 14,
+                                  color: isSelected ? bgColor : textColor,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
                                 ),
                               ),
-                              if (!widget.isPremium && goal['id'] != 'all') ...[
+                              if (isLocked) ...[
                                 const SizedBox(width: 6),
-                                Icon(Icons.lock_rounded, color: isSelected ? Colors.white : textColor, size: 14),
+                                Icon(Icons.lock_outline_rounded, color: mutedColor, size: 14),
                               ],
                             ],
                           ),
@@ -294,15 +291,14 @@ class _AdvancedFiltersModalState extends State<AdvancedFiltersModal> {
                     }).toList(),
                   ),
 
-                  const SizedBox(height: 32),
+                  const SizedBox(height: 28),
 
-                  // Interests
-                  _buildSectionHeader(
-                      'İLGİ ALANLARI (${_selectedInterests.length})'),
-                  const SizedBox(height: 16),
+                  // İlgi Alanları (Ortak AppInterests listesi)
+                  _buildSectionHeader('İlgi Alanları (${_selectedInterests.length})', textColor),
+                  const SizedBox(height: 12),
                   Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
+                    spacing: 8,
+                    runSpacing: 8,
                     children: _allInterests.map((interest) {
                       final isSelected = _selectedInterests.contains(interest);
                       return GestureDetector(
@@ -316,24 +312,21 @@ class _AdvancedFiltersModalState extends State<AdvancedFiltersModal> {
                           });
                         },
                         child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 10,
-                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
                           decoration: BoxDecoration(
-                            color: isSelected ? AppColors.blue : cardColor,
+                            color: isSelected ? textColor : surfaceColor,
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: isSelected ? AppColors.blue : borderColor, width: 1.0),
-                            boxShadow: [
-                              if (isSelected && !isDark) AppColors.neoShadowSmall,
-                            ],
+                            border: Border.all(
+                              color: isSelected ? textColor : borderColor,
+                              width: 1,
+                            ),
                           ),
                           child: Text(
-                            interest.toUpperCase(),
+                            interest,
                             style: GoogleFonts.outfit(
-                              color: isSelected ? Colors.white : textColor,
-                              fontWeight: FontWeight.w900,
-                              fontSize: 13,
+                              color: isSelected ? bgColor : textColor,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 12.5,
                             ),
                           ),
                         ),
@@ -341,68 +334,58 @@ class _AdvancedFiltersModalState extends State<AdvancedFiltersModal> {
                     }).toList(),
                   ),
 
-                  const SizedBox(height: 32),
+                  const SizedBox(height: 28),
 
-                  // Quick Filters
-                  _buildSectionHeader('HIZLI FİLTRELER'),
-                  const SizedBox(height: 16),
+                  // Hızlı Filtreler
+                  _buildSectionHeader('Hızlı Filtreler', textColor),
+                  const SizedBox(height: 12),
                   _buildToggleOption(
-                    'SADECE DOĞRULANMIŞ',
-                    Icons.verified_rounded,
+                    'Sadece doğrulanmış profiller',
+                    Icons.verified_outlined,
                     _verifiedOnly,
                     (value) => setState(() => _verifiedOnly = value),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 10),
                   _buildToggleOption(
-                    'FOTOĞRAFI OLANLAR',
-                    Icons.photo_camera_rounded,
+                    'Fotoğrafı olanlar',
+                    Icons.photo_outlined,
                     _hasPhotoOnly,
                     (value) => setState(() => _hasPhotoOnly = value),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 10),
                   _buildToggleOption(
-                    'SADECE ÇEVRİMİÇİ',
-                    Icons.circle,
+                    'Sadece çevrimiçi',
+                    Icons.circle_outlined,
                     _onlineOnly,
                     (value) => setState(() => _onlineOnly = value),
                     isPremiumOnly: true,
                   ),
-
-                  const SizedBox(height: 48),
                 ],
               ),
             ),
           ),
 
-          // Apply Button
+          // Uygula butonu
           Container(
-            padding: const EdgeInsets.all(24),
+            padding: EdgeInsets.fromLTRB(20, 14, 20, 14 + MediaQuery.of(context).padding.bottom),
             decoration: BoxDecoration(
               color: bgColor,
               border: Border(top: BorderSide(color: borderColor, width: 1.0)),
             ),
-            child: SafeArea(
-              child: GestureDetector(
-                onTap: _applyFilters,
-                child: Container(
-                  width: double.infinity,
-                  height: 64,
-                  decoration: BoxDecoration(
-                    color: AppColors.primary,
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: isDark ? [] : [AppColors.neoShadowSmall],
-                  ),
-                  child: Center(
-                    child: Text(
-                      'FİLTRELERİ UYGULA',
-                      style: GoogleFonts.outfit(
-                        fontWeight: FontWeight.w900,
-                        fontSize: 20,
-                        letterSpacing: 1,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
+            child: ElevatedButton(
+              onPressed: _applyFilters,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: textColor,
+                foregroundColor: bgColor,
+                minimumSize: const Size(double.infinity, 52),
+                elevation: 0,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+              child: Text(
+                'Filtreleri Uygula',
+                style: GoogleFonts.outfit(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 15.5,
                 ),
               ),
             ),
@@ -412,36 +395,13 @@ class _AdvancedFiltersModalState extends State<AdvancedFiltersModal> {
     );
   }
 
-  Widget _buildSectionHeader(String title) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+  Widget _buildSectionHeader(String title, Color textColor) {
     return Text(
       title,
       style: GoogleFonts.outfit(
-        fontSize: 16,
-        fontWeight: FontWeight.w900,
-        color: isDark ? Colors.white : Colors.black,
-        letterSpacing: 1.5,
-      ),
-    );
-  }
-
-  Widget _buildAgeChip(String age) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E212A) : Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: isDark ? const Color(0xFF2D313E) : const Color(0xFFEEEEEE), width: 1.0),
-        boxShadow: isDark ? [] : [AppColors.neoShadowSmall],
-      ),
-      child: Text(
-        age,
-        style: GoogleFonts.outfit(
-          color: isDark ? Colors.white : Colors.black,
-          fontWeight: FontWeight.w900,
-          fontSize: 20,
-        ),
+        fontSize: 14,
+        fontWeight: FontWeight.w700,
+        color: textColor,
       ),
     );
   }
@@ -449,38 +409,39 @@ class _AdvancedFiltersModalState extends State<AdvancedFiltersModal> {
   Widget _buildGenderChip(String value, String label, IconData icon) {
     final isSelected = _gender == value;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final chipColor = isSelected ? AppColors.primary : (isDark ? const Color(0xFF1E212A) : Colors.white);
-    final fgColor = isSelected ? Colors.white : (isDark ? Colors.white : Colors.black);
+    final bgColor = isDark ? AppColors.cardDark : Colors.white;
+    final textColor = isDark ? Colors.white : AppColors.black;
+    final surfaceColor = isDark ? AppColors.surfaceDark : AppColors.surfaceLight;
+    final borderColor = isDark ? AppColors.borderDark : AppColors.borderLight;
+
     return Expanded(
       child: GestureDetector(
         onTap: () => setState(() => _gender = value),
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 16),
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
           decoration: BoxDecoration(
-            color: chipColor,
-            borderRadius: BorderRadius.circular(16),
+            color: isSelected ? textColor : surfaceColor,
+            borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: isSelected ? AppColors.primary : (isDark ? const Color(0xFF2D313E) : const Color(0xFFEEEEEE)),
+              color: isSelected ? textColor : borderColor,
               width: 1.0,
             ),
-            boxShadow: [
-              if (isSelected && !isDark) AppColors.neoShadowSmall,
-            ],
           ),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                icon,
-                color: fgColor,
-                size: 32,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                label,
-                style: GoogleFonts.outfit(
-                  color: fgColor,
-                  fontWeight: FontWeight.w900,
-                  fontSize: 14,
+              Icon(icon, color: isSelected ? bgColor : textColor, size: 22),
+              const SizedBox(height: 6),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: GoogleFonts.outfit(
+                    color: isSelected ? bgColor : textColor,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
                 ),
               ),
             ],
@@ -498,35 +459,39 @@ class _AdvancedFiltersModalState extends State<AdvancedFiltersModal> {
     bool isPremiumOnly = false,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final cardColor = isDark ? const Color(0xFF1E212A) : Colors.white;
-    final textColor = isDark ? Colors.white : Colors.black;
-    final borderColor = isDark ? const Color(0xFF2D313E) : const Color(0xFFEEEEEE);
+    final surfaceColor = isDark ? AppColors.surfaceDark : AppColors.surfaceLight;
+    final textColor = isDark ? Colors.white : AppColors.black;
+    final mutedColor = isDark ? AppColors.textSecondaryDark : AppColors.textSecondary;
+    final borderColor = isDark ? AppColors.borderDark : AppColors.borderLight;
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(16),
+        color: surfaceColor,
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: borderColor, width: 1.0),
-        boxShadow: isDark ? [] : [AppColors.neoShadowSmall],
       ),
       child: Row(
         children: [
-          Icon(icon, color: textColor, size: 28),
-          const SizedBox(width: 16),
+          Icon(icon, color: textColor, size: 20),
+          const SizedBox(width: 12),
           Expanded(
             child: Row(
               children: [
-                Text(
-                  label,
-                  style: GoogleFonts.outfit(
-                    color: textColor,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
+                Flexible(
+                  child: Text(
+                    label,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.outfit(
+                      color: textColor,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
                 if (isPremiumOnly && !widget.isPremium) ...[
-                  const SizedBox(width: 8),
-                  Icon(Icons.lock_rounded, color: textColor, size: 18),
+                  const SizedBox(width: 6),
+                  Icon(Icons.lock_outline_rounded, color: mutedColor, size: 15),
                 ],
               ],
             ),
@@ -535,15 +500,14 @@ class _AdvancedFiltersModalState extends State<AdvancedFiltersModal> {
             value: value,
             onChanged: (val) {
               if (isPremiumOnly && !widget.isPremium) {
-                Navigator.push(context, MaterialPageRoute(builder: (_) => const PremiumOfferScreen()));
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const PremiumOfferScreen()),
+                );
                 return;
               }
               onChanged(val);
             },
-            activeThumbColor: Colors.white,
-            activeTrackColor: AppColors.primary,
-            inactiveThumbColor: isDark ? Colors.grey.shade400 : Colors.grey.shade600,
-            inactiveTrackColor: isDark ? Colors.white12 : Colors.grey.shade300,
           ),
         ],
       ),
@@ -553,7 +517,7 @@ class _AdvancedFiltersModalState extends State<AdvancedFiltersModal> {
   void _resetFilters() {
     setState(() {
       _ageRange = const RangeValues(18, 50);
-      _distance = 50;
+      _distance = 100;
       _gender = 'all';
       _selectedInterests = [];
       _relationshipGoal = null;

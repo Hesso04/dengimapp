@@ -1,4 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../core/utils/log_service.dart';
+import '../../core/providers/discovery_provider.dart';
+import '../../core/providers/chat_provider.dart';
+import '../../core/services/notification_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -215,7 +220,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
                           child: Text(
                             "Hayalet Modu: Çevrimiçi durumunuzu gizler. Gizli Mod: Sadece beğendiğiniz kişiler sizi görebilir.",
-                            style: GoogleFonts.outfit(fontSize: 12, color: AppColors.textSecondary, fontWeight: FontWeight.w600),
+                            style: GoogleFonts.outfit(
+                              fontSize: 12,
+                              color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondary,
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
                         ),
                       ],
@@ -418,9 +427,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   "Bizi Değerlendir",
                   Icons.star_outline,
                   onTap: () {
-                    final playUrl = context.read<SystemConfigProvider>().playStoreUrl;
-                    _launchUrl(playUrl.isNotEmpty
-                        ? playUrl
+                    final config = context.read<SystemConfigProvider>();
+                    final isIos = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+                    final storeUrl = isIos ? config.appStoreUrl : config.playStoreUrl;
+                    _launchUrl(storeUrl.isNotEmpty
+                        ? storeUrl
                         : "https://play.google.com/store/apps/details?id=dengim.kim");
                   },
                 ),
@@ -474,7 +485,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                  Center(
                   child: Text(
                     "v1.3.6 (36)",
-                    style: GoogleFonts.outfit(color: AppColors.textSecondary, fontSize: 12, fontWeight: FontWeight.bold),
+                    style: GoogleFonts.outfit(
+                      color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondary,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 40),
@@ -560,7 +575,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Flexible(
                 child: Text(
                   trailing,
-                  style: GoogleFonts.outfit(color: AppColors.textSecondary, fontSize: 13, fontWeight: FontWeight.bold),
+                  style: GoogleFonts.outfit(
+                    color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondary,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
                   overflow: TextOverflow.ellipsis,
                 ),
               )
@@ -648,6 +667,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _showChangePasswordDialog() {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || user.email == null || user.email!.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Bu hesap e-posta ile bağlı olmadığı için şifre sıfırlanamaz.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+    final outerContext = context;
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final elementColor = isDark ? Colors.white : Colors.black;
@@ -668,34 +698,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         actions: [
           TextButton(
-            child: Text("İPTAL", style: GoogleFonts.outfit(color: AppColors.textSecondary, fontWeight: FontWeight.w900)),
+            child: Text(
+              "İPTAL",
+              style: GoogleFonts.outfit(
+                color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
             onPressed: () => Navigator.pop(dialogContext),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.black,
+              backgroundColor: isDark ? Colors.white : const Color(0xFF111113),
+              foregroundColor: isDark ? const Color(0xFF111113) : Colors.white,
               minimumSize: const Size(120, 50),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
-                side: BorderSide(color: borderColor, width: 1.0),
               ),
               elevation: 0,
             ),
             onPressed: () async {
-              final messenger = ScaffoldMessenger.of(context);
+              final messenger = ScaffoldMessenger.of(outerContext);
               Navigator.pop(dialogContext);
               try {
-                await AuthService().resetPassword(_userEmail);
+                await AuthService().resetPassword(user.email!);
                 messenger.showSnackBar(
                   SnackBar(
-                    backgroundColor: Colors.black,
-                    content: Text('ŞİFRE SIFIRLAMA E-POSTASI GÖNDERİLDİ!', style: GoogleFonts.outfit(fontWeight: FontWeight.w900, color: Colors.white)),
+                    backgroundColor: const Color(0xFF18181B),
+                    content: Text('Şifre sıfırlama e-postası gönderildi.', style: GoogleFonts.outfit(fontWeight: FontWeight.w700, color: Colors.white)),
                   ),
                 );
               } catch (e) {
-                if (dialogContext.mounted) {
-                  ErrorHandler.showError(dialogContext, "Hata: $e");
+                if (outerContext.mounted) {
+                  ErrorHandler.showError(outerContext, "Hata: $e");
                 }
               }
             },
@@ -727,9 +762,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       await PinLockService().clearAll();
       await BiometricService().setBiometricLockEnabled(false);
+      NotificationService().resetUiReady();
       await AuthService().signOut();
       if (mounted) {
         context.read<UserProvider>().clearUser();
+        context.read<DiscoveryProvider>().resetSeenUsers();
+        context.read<ChatProvider>().reset();
         Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute(builder: (c) => const LoginScreen()),
           (route) => false,
@@ -969,7 +1007,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 8),
             Text(
               "İSTEDİĞİN ŞEHRE IŞINLAN VE EŞLEŞ!",
-              style: GoogleFonts.outfit(fontSize: 13, color: AppColors.textSecondary, fontWeight: FontWeight.w800),
+              style: GoogleFonts.outfit(
+                fontSize: 12.5,
+                color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondary,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             const SizedBox(height: 24),
             Expanded(
@@ -1134,16 +1176,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  void _showReferralCodeDialog(BuildContext context) {
+  void _showReferralCodeDialog(BuildContext outerContext) {
     final controller = TextEditingController();
     bool isLoading = false;
 
     showDialog(
-      context: context,
+      context: outerContext,
       builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setState) {
-          final isDark = Theme.of(context).brightness == Brightness.dark;
-          final bgColor = Theme.of(context).colorScheme.surface;
+        builder: (builderContext, setDialogState) {
+          final isDark = Theme.of(builderContext).brightness == Brightness.dark;
+          final bgColor = Theme.of(builderContext).colorScheme.surface;
           final textColor = isDark ? Colors.white : Colors.black;
           final borderColor = isDark ? const Color(0xFF262629) : const Color(0xFFEEEEEE);
 
@@ -1158,18 +1200,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.15),
+                    color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.08),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.card_giftcard_rounded, color: AppColors.primary, size: 22),
+                  child: Icon(Icons.card_giftcard_rounded, color: textColor, size: 22),
                 ),
                 const SizedBox(width: 12),
-                Text(
-                  'REFERANS KODU GİR',
-                  style: GoogleFonts.outfit(
-                    color: textColor,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 16,
+                Flexible(
+                  child: Text(
+                    'REFERANS KODU GİR',
+                    style: GoogleFonts.outfit(
+                      color: textColor,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 16,
+                    ),
                   ),
                 ),
               ],
@@ -1194,7 +1238,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     hintText: 'Örn: ABC12345',
                     hintStyle: GoogleFonts.outfit(color: isDark ? Colors.white30 : Colors.black38, letterSpacing: 0),
                     filled: true,
-                    fillColor: isDark ? const Color(0xFF191C24) : const Color(0xFFF2F4F7),
+                    fillColor: isDark ? const Color(0xFF19191C) : const Color(0xFFF4F4F5),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
                       borderSide: BorderSide(color: borderColor),
@@ -1205,7 +1249,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+                      borderSide: BorderSide(color: textColor, width: 1.5),
                     ),
                   ),
                 ),
@@ -1223,20 +1267,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         final code = controller.text.trim();
                         if (code.isEmpty) return;
 
-                        setState(() => isLoading = true);
+                        setDialogState(() => isLoading = true);
                         final result = await ProfileService().applyReferralCode(code);
                         if (dialogContext.mounted) {
                           Navigator.pop(dialogContext);
                         }
                         if (result['success'] == true) {
                           await HapticFeedback.heavyImpact();
-                          if (context.mounted) {
-                            await context.read<CreditProvider>().init();
-                            await context.read<UserProvider>().loadCurrentUser();
-                            ScaffoldMessenger.of(context).showSnackBar(
+                          if (outerContext.mounted) {
+                            await outerContext.read<CreditProvider>().init();
+                            if (!outerContext.mounted) return;
+                            await outerContext.read<UserProvider>().loadCurrentUser();
+                            if (!outerContext.mounted) return;
+                            ScaffoldMessenger.of(outerContext).showSnackBar(
                               SnackBar(
                                 content: Text(
-                                  result['message'],
+                                  result['message'].toString(),
                                   style: GoogleFonts.outfit(fontWeight: FontWeight.bold, color: Colors.white),
                                 ),
                                 backgroundColor: AppColors.success,
@@ -1246,11 +1292,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           }
                         } else {
                           await HapticFeedback.vibrate();
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
+                          if (outerContext.mounted) {
+                            ScaffoldMessenger.of(outerContext).showSnackBar(
                               SnackBar(
                                 content: Text(
-                                  result['message'],
+                                  result['message'].toString(),
                                   style: GoogleFonts.outfit(fontWeight: FontWeight.bold, color: Colors.white),
                                 ),
                                 backgroundColor: AppColors.error,
@@ -1261,13 +1307,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         }
                       },
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
+                  backgroundColor: isDark ? Colors.white : const Color(0xFF111113),
+                  foregroundColor: isDark ? const Color(0xFF111113) : Colors.white,
                   minimumSize: const Size(110, 46),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  elevation: 0,
                 ),
                 child: isLoading
-                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                    ? SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          color: isDark ? const Color(0xFF111113) : Colors.white,
+                          strokeWidth: 2,
+                        ),
+                      )
                     : Text('UYGULA', style: GoogleFonts.outfit(fontWeight: FontWeight.w900)),
               ),
             ],

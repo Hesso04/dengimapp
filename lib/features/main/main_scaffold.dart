@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/services/notification_service.dart';
+import '../../core/services/app_review_service.dart';
 import '../discover/discover_screen.dart';
 import '../map/map_screen.dart';
 import '../chats/chats_screen.dart';
@@ -58,6 +59,7 @@ class MainScaffold extends StatefulWidget {
 
 class _MainScaffoldState extends State<MainScaffold> with WidgetsBindingObserver {
   int _currentIndex = 0;
+  int _tabSwitchCount = 0;
   final Set<int> _visitedIndices = {0};
   bool _isLocked = false;
   DateTime? _pausedAt;
@@ -69,6 +71,10 @@ class _MainScaffoldState extends State<MainScaffold> with WidgetsBindingObserver
     WidgetsBinding.instance.addObserver(this);
     NotificationService.updateToken();
     _checkPinLock();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      NotificationService().markMainUiReady();
+      AppReviewService().recordAppOpen();
+    });
   }
 
   @override
@@ -145,6 +151,7 @@ class _MainScaffoldState extends State<MainScaffold> with WidgetsBindingObserver
 
   void _onTabTapped(int index) {
     HapticFeedback.selectionClick();
+    final changed = _currentIndex != index;
     setState(() {
       _currentIndex = index;
       _visitedIndices.add(index);
@@ -156,6 +163,13 @@ class _MainScaffoldState extends State<MainScaffold> with WidgetsBindingObserver
       final label = navItems[index].label;
       if (label == 'Beğeniler') {
         context.read<BadgeProvider>().markLikesAsViewed();
+      }
+    }
+
+    if (changed) {
+      _tabSwitchCount++;
+      if (_tabSwitchCount >= 3 && mounted) {
+        AppReviewService().recordInteraction(context);
       }
     }
   }
@@ -192,7 +206,7 @@ class _MainScaffoldState extends State<MainScaffold> with WidgetsBindingObserver
                 if (!connectivityProvider.isConnected)
                   const OfflineBanner(),
                 Expanded(
-                  child: IndexedStack(
+                  child: _FadeIndexedStack(
                     index: _currentIndex,
                     children: lazyChildren,
                   ),
@@ -262,18 +276,19 @@ class _MainScaffoldState extends State<MainScaffold> with WidgetsBindingObserver
       badgeCount = badgeProvider.likesBadge;
     }
 
-    final activeColor = AppColors.primary;
-    final inactiveColor = isDark
-        ? Colors.white.withValues(alpha: 0.40)
-        : AppColors.textSecondary;
+    final activeColor = isDark ? Colors.white : AppColors.black;
+    final inactiveColor = isDark ? const Color(0xFF71717A) : const Color(0xFF71717A);
 
     return GestureDetector(
       onTap: () => _onTabTapped(index),
       behavior: HitTestBehavior.opaque,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 300),
+        duration: const Duration(milliseconds: 220),
         curve: Curves.easeInOut,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        padding: EdgeInsets.symmetric(
+          horizontal: navItems.length >= 5 ? 8 : 14,
+          vertical: 6,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -299,28 +314,34 @@ class _MainScaffoldState extends State<MainScaffold> with WidgetsBindingObserver
                   Positioned(
                     right: -10,
                     top: -6,
-                    child: Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: AppColors.primary,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: isDark ? AppColors.scaffoldDark : Colors.white,
-                          width: 1.5,
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 200),
+                      transitionBuilder: (child, animation) =>
+                          ScaleTransition(scale: animation, child: child),
+                      child: Container(
+                        key: ValueKey('badge_${item.label}_$badgeCount'),
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: isDark ? Colors.white : AppColors.black,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: isDark ? AppColors.scaffoldDark : Colors.white,
+                            width: 1.5,
+                          ),
                         ),
-                      ),
-                      constraints: const BoxConstraints(
-                        minWidth: 18,
-                        minHeight: 18,
-                      ),
-                      child: Text(
-                        badgeCount > 9 ? '9+' : '$badgeCount',
-                        style: GoogleFonts.outfit(
-                          fontSize: 9,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
+                        constraints: const BoxConstraints(
+                          minWidth: 18,
+                          minHeight: 18,
                         ),
-                        textAlign: TextAlign.center,
+                        child: Text(
+                          badgeCount > 9 ? '9+' : '$badgeCount',
+                          style: GoogleFonts.outfit(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w700,
+                            color: isDark ? AppColors.black : Colors.white,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
                       ),
                     ),
                   ),
@@ -351,6 +372,43 @@ class _MainScaffoldState extends State<MainScaffold> with WidgetsBindingObserver
           ],
         ),
       ),
+    );
+  }
+}
+
+class _FadeIndexedStack extends StatelessWidget {
+  final int index;
+  final List<Widget> children;
+
+  const _FadeIndexedStack({
+    required this.index,
+    required this.children,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: List<Widget>.generate(children.length, (i) {
+        final isActive = i == index;
+        return IgnorePointer(
+          ignoring: !isActive,
+          child: AnimatedOpacity(
+            opacity: isActive ? 1.0 : 0.0,
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            child: AnimatedSlide(
+              offset: isActive ? Offset.zero : const Offset(0, 0.015),
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              child: TickerMode(
+                enabled: isActive,
+                child: children[i],
+              ),
+            ),
+          ),
+        );
+      }),
     );
   }
 }

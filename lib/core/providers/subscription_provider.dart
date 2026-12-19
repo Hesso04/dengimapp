@@ -44,9 +44,7 @@ class SubscriptionProvider with ChangeNotifier {
   }
 
   void updateTierFromProfile(String? tier) {
-    if (tier != null) {
-      updateTier(tier);
-    }
+    updateTier(tier ?? 'free');
   }
 
   Future<void> buyProduct(ProductDetails product) async {

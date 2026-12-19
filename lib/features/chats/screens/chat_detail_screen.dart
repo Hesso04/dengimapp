@@ -53,10 +53,12 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
   static const List<String> _reactionEmojis = ['❤️', '😂', '😮', '😢', '😡', '👍'];
 
   StreamSubscription? _conversationSubscription;
+  late final Stream<List<ChatMessage>> _messagesStream;
 
   @override
   void initState() {
     super.initState();
+    _messagesStream = _chatService.getMessages(widget.chatId);
     _chatService.markAsRead(widget.chatId);
     
     // Set activeChatId on current user's document
@@ -64,7 +66,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
     if (uid != null) {
       FirebaseFirestore.instance.collection('users').doc(uid).update({
         'activeChatId': widget.chatId,
-      });
+      }).catchError((_) {});
     }    
     // Listen for new messages while in this screen to clear unread count
     _conversationSubscription = FirebaseFirestore.instance
@@ -74,9 +76,9 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
         .listen((snapshot) {
       if (snapshot.exists) {
         final data = snapshot.data();
-        final unreadCounts = data?['unreadCounts'] as Map<String, dynamic>?;
+        final rawCounts = data?['unreadCounts'];
         final uid = FirebaseAuth.instance.currentUser?.uid;
-        if (uid != null && (unreadCounts?[uid] ?? 0) > 0) {
+        if (uid != null && rawCounts is Map && ((rawCounts[uid] as num?)?.toInt() ?? 0) > 0) {
           _chatService.markAsRead(widget.chatId);
         }
       }
@@ -90,7 +92,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
     if (uid != null) {
       FirebaseFirestore.instance.collection('users').doc(uid).update({
         'activeChatId': FieldValue.delete(),
-      });
+      }).catchError((_) {});
     }
     _conversationSubscription?.cancel();
     _scrollController.dispose();
@@ -112,10 +114,13 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
           children: [
             if (widget.otherUserId.isNotEmpty) ...[
               ListTile(
-                leading: const Icon(Icons.flag_outlined, color: Colors.amber),
+                leading: Icon(Icons.flag_outlined, color: isDark ? Colors.white : AppColors.black),
                 title: Text(
                   'Kullanıcıyı Raporla',
-                  style: GoogleFonts.outfit(color: Colors.amber, fontWeight: FontWeight.w800),
+                  style: GoogleFonts.outfit(
+                    color: isDark ? Colors.white : AppColors.black,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 onTap: () {
                   Navigator.pop(context);
@@ -123,10 +128,10 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.block, color: Colors.orange),
+                leading: const Icon(Icons.block, color: AppColors.error),
                 title: Text(
                   'Kullanıcıyı Engelle',
-                  style: GoogleFonts.outfit(color: Colors.orange, fontWeight: FontWeight.w800),
+                  style: GoogleFonts.outfit(color: AppColors.error, fontWeight: FontWeight.w600),
                 ),
                 onTap: () async {
                   final navigator = Navigator.of(context);
@@ -317,19 +322,20 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
                 margin: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.15),
+                  color: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
                   borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: isDark ? AppColors.borderDark : AppColors.borderLight),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.chat_bubble_rounded, color: AppColors.primary, size: 14),
+                    Icon(Icons.chat_bubble_outline_rounded, color: isDark ? Colors.white : AppColors.black, size: 13),
                     const SizedBox(width: 4),
                     Text(
                       '${creditProvider.messageCreditsRemaining}/8',
                       style: GoogleFonts.outfit(
                         fontSize: 12,
-                        fontWeight: FontWeight.w900,
-                        color: AppColors.primary,
+                        fontWeight: FontWeight.w700,
+                        color: isDark ? Colors.white : AppColors.black,
                       ),
                     ),
                   ],
@@ -364,7 +370,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
         children: [
           Expanded(
             child: StreamBuilder<List<ChatMessage>>(
-              stream: _chatService.getMessages(widget.chatId),
+              stream: _messagesStream,
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return const Center(child: CircularProgressIndicator());

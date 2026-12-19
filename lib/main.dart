@@ -77,11 +77,6 @@ void main() async {
   
   if (!kIsWeb) {
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    SystemChrome.setSystemUIOverlayStyle(
-      const SystemUiOverlayStyle(
-        statusBarIconBrightness: Brightness.light,
-      ),
-    );
   }
 
   try {
@@ -294,48 +289,51 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
 
   Future<void> _checkFirstTime() async {
     try {
-      // Ekran ilk karesinin çizilmesi ve logo animasyonu için 500ms bekle
-      await Future.delayed(const Duration(milliseconds: 500));
+      // Ekran ilk karesinin çizilmesi ve logo animasyonu için kısa bekleme
+      await Future.delayed(const Duration(milliseconds: 350));
 
-      final prefsFuture = SharedPreferences.getInstance();
-      final user = FirebaseAuth.instance.currentUser;
-      final prefs = await prefsFuture;
-      final isFirstTime = prefs.getBool('isFirstTime') ?? true;
+      final prefs = await SharedPreferences.getInstance();
+
+      // Firebase Auth oturumunun cihaz deposundan geri yüklenmesini bekle (cold start yarışı önlemi)
+      User? user = FirebaseAuth.instance.currentUser;
+      if (user == null) {
+        try {
+          user = await FirebaseAuth.instance
+              .authStateChanges()
+              .first
+              .timeout(const Duration(seconds: 4), onTimeout: () => FirebaseAuth.instance.currentUser);
+        } catch (_) {
+          user = FirebaseAuth.instance.currentUser;
+        }
+      }
 
       if (!mounted) return;
 
-      if (isFirstTime) {
-        Navigator.of(context).pushReplacement(
-          PageRouteBuilder(
-            pageBuilder: (context, animation, secondaryAnimation) => const OnboardingScreen(),
-            transitionsBuilder: (context, animation, secondaryAnimation, child) {
-              return FadeTransition(opacity: animation, child: child);
-            },
-          ),
-        );
-      } else if (user == null) {
-        Navigator.of(context).pushReplacement(
-          PageRouteBuilder(
-            pageBuilder: (context, animation, secondaryAnimation) => const LoginScreen(),
-            transitionsBuilder: (context, animation, secondaryAnimation, child) {
-              return FadeTransition(opacity: animation, child: child);
-            },
-          ),
-        );
-      } else {
+      // Önce oturum kontrolü yap: giriş yapmış kullanıcı asla Onboarding/Login ekranına düşmesin
+      if (user != null) {
+        if (prefs.getBool('isFirstTime') != false) {
+          unawaited(prefs.setBool('isFirstTime', false));
+        }
+
         try {
           final userProvider = Provider.of<UserProvider>(context, listen: false);
           await userProvider.loadCurrentUser();
-          
+
           if (!mounted) return;
 
-          // CreditProvider'i arka planda başlat (ekran yönlendirmesini beklemesin)
-          final creditProvider = Provider.of<CreditProvider>(context, listen: false);
-          unawaited(creditProvider.init().then((_) => creditProvider.claimDailyReward()));
+          // Geçici ağ hatasında mevcut kullanıcıyı CreateProfileScreen'e gönderme
+          final shouldCreateProfile = userProvider.currentUser == null &&
+              userProvider.profileMissing &&
+              !userProvider.loadHadNetworkError;
 
-          Widget nextScreen = userProvider.currentUser != null 
-              ? MainScaffold(key: MainScaffold.scaffoldKey) 
-              : const CreateProfileScreen();
+          if (!shouldCreateProfile) {
+            final creditProvider = Provider.of<CreditProvider>(context, listen: false);
+            unawaited(creditProvider.init().then((_) => creditProvider.claimDailyReward()));
+          }
+
+          final Widget nextScreen = shouldCreateProfile
+              ? const CreateProfileScreen()
+              : MainScaffold(key: MainScaffold.scaffoldKey);
 
           Navigator.of(context).pushReplacement(
             PageRouteBuilder(
@@ -349,11 +347,24 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
           LogService.e("Profile check error", e);
           if (mounted) {
             Navigator.of(context).pushReplacement(
-              MaterialPageRoute(builder: (context) => const CreateProfileScreen()),
+              MaterialPageRoute(builder: (context) => MainScaffold(key: MainScaffold.scaffoldKey)),
             );
           }
         }
+        return;
       }
+
+      final isFirstTime = prefs.getBool('isFirstTime') ?? true;
+      final Widget targetScreen = isFirstTime ? const OnboardingScreen() : const LoginScreen();
+
+      Navigator.of(context).pushReplacement(
+        PageRouteBuilder(
+          pageBuilder: (context, animation, secondaryAnimation) => targetScreen,
+          transitionsBuilder: (context, animation, secondaryAnimation, child) {
+            return FadeTransition(opacity: animation, child: child);
+          },
+        ),
+      );
     } catch (e) {
       LogService.e("SPLASH ERROR", e);
     }
@@ -361,85 +372,60 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bgColor = isDark ? const Color(0xFF0A0A0B) : Colors.white;
+    final fgColor = isDark ? Colors.white : const Color(0xFF111113);
+    final mutedColor = isDark ? const Color(0xFFA1A1AA) : const Color(0xFF52525B);
+
     return Scaffold(
-      backgroundColor: const Color(0xFF0A0A0A), // Premium dark theme matching vitrine
-      body: Stack(
-        children: [
-          // Dotted Background Effect (very subtle in dark mode)
-          CustomPaint(
-            painter: DottedPainter(),
-            size: Size.infinite,
-          ),
-          
-          Center(
-            child: FadeTransition(
-              opacity: _fadeAnimation,
-              child: ScaleTransition(
-                scale: _scaleAnimation,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    // Premium Sleek Logo with Gradient
-                    Container(
-                      width: 130,
-                      height: 130,
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            Color(0xFFFF4B55),
-                            Color(0xFFECB613),
-                          ],
-                        ),
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: const Color(0xFFFF4B55).withValues(alpha: 0.3),
-                            blurRadius: 30,
-                            spreadRadius: 2,
-                            offset: const Offset(0, 10),
-                          ),
-                        ],
-                      ),
-                      child: const Center(
-                        child: Icon(
-                          Icons.local_fire_department_rounded,
-                          size: 70,
-                          color: Colors.black, // Dark contrast fire icon
-                        ),
-                      ),
+      backgroundColor: bgColor,
+      body: Center(
+        child: FadeTransition(
+          opacity: _fadeAnimation,
+          child: ScaleTransition(
+            scale: _scaleAnimation,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 96,
+                  height: 96,
+                  decoration: BoxDecoration(
+                    color: fgColor,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Center(
+                    child: Icon(
+                      Icons.local_fire_department_rounded,
+                      size: 52,
+                      color: bgColor,
                     ),
-                    const SizedBox(height: 32),
-                    
-                    // Brand Name - Elegant White Typography
-                    Text(
-                      'DENGİM',
-                      style: GoogleFonts.outfit(
-                        fontSize: 40,
-                        fontWeight: FontWeight.w900,
-                        color: Colors.white,
-                        letterSpacing: 2.0,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    
-                    // Subtle elegant subtitle
-                    Text(
-                      'SESİNLE BAĞLAN',
-                      style: GoogleFonts.outfit(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white54,
-                        letterSpacing: 4.0,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
+                const SizedBox(height: 28),
+                Text(
+                  'DENGİM',
+                  style: GoogleFonts.outfit(
+                    fontSize: 34,
+                    fontWeight: FontWeight.w800,
+                    color: fgColor,
+                    letterSpacing: 3.0,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'SESİNLE BAĞLAN',
+                  style: GoogleFonts.outfit(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: mutedColor,
+                    letterSpacing: 3.5,
+                  ),
+                ),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }

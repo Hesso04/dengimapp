@@ -68,7 +68,12 @@ class MapProvider extends ChangeNotifier {
 
       if (permission == LocationPermission.deniedForever) return;
 
-      final position = await Geolocator.getCurrentPosition();
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.medium,
+          timeLimit: Duration(seconds: 6),
+        ),
+      );
       _currentLocation = LatLng(position.latitude, position.longitude);
       
       // Update location in Firestore

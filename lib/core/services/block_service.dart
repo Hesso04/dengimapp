@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../utils/log_service.dart';
+import '../../features/auth/models/user_profile.dart';
 
 /// Centralized Block Service
 /// Engelleme işlemlerini tüm uygulama genelinde tek bir noktadan yönetir.
@@ -187,5 +188,30 @@ class BlockService {
     }
 
     return result;
+  }
+
+  /// Engellediğim kullanıcıların profilleri
+  Future<List<UserProfile>> getBlockedUsers() async {
+    final blockedIds = await getBlockedUserIds();
+    if (blockedIds.isEmpty) return [];
+
+    try {
+      final List<UserProfile> blockedUsers = [];
+      for (var i = 0; i < blockedIds.length; i += 10) {
+        final chunk = blockedIds.skip(i).take(10).toList();
+        final snapshot = await _firestore
+            .collection('users')
+            .where(FieldPath.documentId, whereIn: chunk)
+            .get();
+
+        blockedUsers.addAll(
+          snapshot.docs.map((doc) => UserProfile.fromMap(doc.data())),
+        );
+      }
+      return blockedUsers;
+    } catch (e) {
+      LogService.e('Error fetching blocked user profiles', e);
+      return [];
+    }
   }
 }

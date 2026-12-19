@@ -1,3 +1,4 @@
+import 'dart:developer' as dev;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -13,6 +14,8 @@ import '../main/main_scaffold.dart';
 
 import 'package:provider/provider.dart';
 import '../../core/providers/chat_provider.dart';
+import '../../core/widgets/tier_badge.dart';
+import '../../core/widgets/staggered_entrance.dart';
 import '../auth/models/user_profile.dart';
 import '../auth/services/discovery_service.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -27,6 +30,7 @@ class ChatsScreen extends StatefulWidget {
 class _ChatsScreenState extends State<ChatsScreen> {
   final TextEditingController _searchController = TextEditingController();
   late Future<List<UserProfile>> _matchesFuture;
+  bool _isStartingChat = false;
 
   @override
   void initState() {
@@ -80,7 +84,13 @@ class _ChatsScreenState extends State<ChatsScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: Text('İptal', style: GoogleFonts.outfit(color: AppColors.textSecondary, fontWeight: FontWeight.w600)),
+            child: Text(
+              'İptal',
+              style: GoogleFonts.outfit(
+                color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
@@ -160,9 +170,12 @@ class _ChatsScreenState extends State<ChatsScreen> {
                             ),
                           ],
                         ),
-                        child: ChatListItem(
-                          chat: chat,
-                          onTap: () => _onChatTap(chat),
+                        child: StaggeredEntrance(
+                          index: index,
+                          child: ChatListItem(
+                            chat: chat,
+                            onTap: () => _onChatTap(chat),
+                          ),
                         ),
                       );
                     },
@@ -211,9 +224,22 @@ class _ChatsScreenState extends State<ChatsScreen> {
               ),
               const Spacer(),
               PopupMenuButton<String>(
-                onSelected: (value) {
+                onSelected: (value) async {
                   if (value == 'mark_read') {
-                    context.read<ChatProvider>().markAllAsRead();
+                    final messenger = ScaffoldMessenger.of(context);
+                    final count = await context.read<ChatProvider>().markAllAsRead();
+                    if (!mounted) return;
+                    messenger.showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          count > 0
+                              ? '$count sohbet okundu olarak işaretlendi.'
+                              : 'Tüm mesajlar zaten okunmuş.',
+                        ),
+                        behavior: SnackBarBehavior.floating,
+                        duration: const Duration(seconds: 2),
+                      ),
+                    );
                   } else if (value == 'blocked_users') {
                     Navigator.push(
                       context,
@@ -271,6 +297,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final fillColor = isDark ? AppColors.surfaceDark : AppColors.surfaceLight;
+    final mutedColor = isDark ? AppColors.textSecondaryDark : AppColors.textSecondary;
 
     return Container(
       height: 48,
@@ -281,7 +308,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
       child: Row(
         children: [
           const SizedBox(width: 14),
-          Icon(Icons.search_rounded, color: AppColors.textSecondary, size: 20),
+          Icon(Icons.search_rounded, color: mutedColor, size: 20),
           const SizedBox(width: 10),
           Expanded(
             child: TextField(
@@ -292,7 +319,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
               decoration: InputDecoration(
                 hintText: 'Sohbetlerde ara...',
                 hintStyle: GoogleFonts.outfit(
-                  color: AppColors.textSecondary,
+                  color: mutedColor,
                   fontSize: 14,
                   fontWeight: FontWeight.w400,
                 ),
@@ -320,7 +347,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
                 },
                 child: Padding(
                   padding: const EdgeInsets.only(right: 12),
-                  child: Icon(Icons.cancel_rounded, color: AppColors.textSecondary, size: 18),
+                  child: Icon(Icons.cancel_rounded, color: mutedColor, size: 18),
                 ),
               );
             },
@@ -353,8 +380,8 @@ class _ChatsScreenState extends State<ChatsScreen> {
               ),
               child: Icon(
                 Icons.chat_bubble_outline_rounded,
-                size: 34,
-                color: AppColors.primary,
+                size: 32,
+                color: isDark ? Colors.white : AppColors.black,
               ),
             ),
             const SizedBox(height: 24),
@@ -387,21 +414,20 @@ class _ChatsScreenState extends State<ChatsScreen> {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
                 decoration: BoxDecoration(
-                  color: AppColors.primary,
+                  color: isDark ? Colors.white : AppColors.black,
                   borderRadius: BorderRadius.circular(AppColors.neoRadius),
-                  boxShadow: [AppColors.primaryShadow],
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.explore_rounded, color: Colors.white, size: 18),
+                    Icon(Icons.explore_outlined, color: isDark ? AppColors.black : Colors.white, size: 18),
                     const SizedBox(width: 10),
                     Text(
                       'Keşfetmeye Başla',
                       style: GoogleFonts.outfit(
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                         fontSize: 15,
-                        color: Colors.white,
+                        color: isDark ? AppColors.black : Colors.white,
                       ),
                     ),
                   ],
@@ -491,19 +517,38 @@ class _ChatsScreenState extends State<ChatsScreen> {
                       padding: const EdgeInsets.symmetric(horizontal: 8),
                       child: Column(
                         children: [
-                          Container(
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: AppColors.primary,
-                                width: 2.0,
+                          Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Container(
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: isDark ? Colors.white70 : AppColors.black,
+                                    width: 1.8,
+                                  ),
+                                  boxShadow: [AppColors.neoShadowSmall],
+                                ),
+                                child: CircleAvatar(
+                                  radius: 28,
+                                  backgroundImage: CachedNetworkImageProvider(match.imageUrl),
+                                ),
                               ),
-                              boxShadow: [AppColors.neoShadowSmall],
-                            ),
-                            child: CircleAvatar(
-                              radius: 28,
-                              backgroundImage: CachedNetworkImageProvider(match.imageUrl),
-                            ),
+                              if (TierBadge.hasBadge(
+                                tier: match.subscriptionTier,
+                                isPremium: match.isPremium,
+                              ))
+                                Positioned(
+                                  right: -2,
+                                  bottom: -2,
+                                  child: TierBadge(
+                                    tier: match.subscriptionTier,
+                                    isPremium: match.isPremium,
+                                    size: TierBadgeSize.micro,
+                                    onPhoto: true,
+                                  ),
+                                ),
+                            ],
                           ),
                           const SizedBox(height: 6),
                           SizedBox(
@@ -541,6 +586,8 @@ class _ChatsScreenState extends State<ChatsScreen> {
   }
 
   void _startChatFromMatch(UserProfile match) async {
+    if (_isStartingChat) return;
+    _isStartingChat = true;
     HapticFeedback.lightImpact();
     
     showDialog(
@@ -574,13 +621,16 @@ class _ChatsScreenState extends State<ChatsScreen> {
           }
         });
       }
-    } catch (e) {
+    } catch (e, st) {
+      dev.log('ChatsScreen _startChatFromMatch failed', error: e, stackTrace: st);
       if (mounted) {
         Navigator.pop(context); // Close loading
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Sohbet başlatılamadı.')),
+          const SnackBar(content: Text('Sohbet başlatılamadı. Lütfen tekrar deneyin.')),
         );
       }
+    } finally {
+      _isStartingChat = false;
     }
   }
 }

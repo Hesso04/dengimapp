@@ -19,30 +19,9 @@ class WatchAndEarnScreen extends StatefulWidget {
   State<WatchAndEarnScreen> createState() => _WatchAndEarnScreenState();
 }
 
-class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
-    with SingleTickerProviderStateMixin {
+class _WatchAndEarnScreenState extends State<WatchAndEarnScreen> {
   bool _isAdLoading = false;
-  late AnimationController _pulseController;
-  late Animation<double> _pulseAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _pulseController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 2),
-    )..repeat(reverse: true);
-    
-    _pulseAnimation = Tween<double>(begin: 1.0, end: 1.05).animate(
-      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
-    );
-  }
-
-  @override
-  void dispose() {
-    _pulseController.dispose();
-    super.dispose();
-  }
+  bool _isSpending = false;
 
   void _watchAd() {
     final creditProvider = context.read<CreditProvider>();
@@ -106,72 +85,67 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
   void _showRewardDialog(int amount) {
     HapticFeedback.heavyImpact();
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final dialogBg = isDark ? const Color(0xFF14161B) : Colors.white;
-    final titleColor = isDark ? Colors.white : Colors.black;
-    final accentColor = isDark ? const Color(0xFFFFD700) : const Color(0xFFD4AF37);
+    final dialogBg = isDark ? AppColors.cardDark : Colors.white;
+    final titleColor = isDark ? Colors.white : AppColors.black;
+    final mutedColor = isDark ? AppColors.textSecondaryDark : AppColors.textSecondary;
+    final borderColor = isDark ? AppColors.borderDark : AppColors.borderLight;
 
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (context) => Dialog(
+      builder: (dialogCtx) => Dialog(
         backgroundColor: Colors.transparent,
         child: Container(
-          padding: const EdgeInsets.all(28),
+          padding: const EdgeInsets.all(26),
           decoration: BoxDecoration(
             color: dialogBg,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: AppColors.primary.withValues(alpha: 0.5), width: 2),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.primary.withValues(alpha: 0.3),
-                blurRadius: 20,
-                offset: const Offset(0, 8),
-              ),
-            ],
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: borderColor, width: 1),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                padding: const EdgeInsets.all(20),
-                decoration: const BoxDecoration(
-                  color: AppColors.primary,
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: titleColor,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.bolt_rounded, color: Colors.white, size: 44),
+                child: Icon(Icons.bolt_rounded, color: dialogBg, size: 36),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 18),
               Text(
-                'TEBRİKLER! 🎉',
+                'Tebrikler',
                 textAlign: TextAlign.center,
                 style: GoogleFonts.outfit(
                   fontSize: 22,
-                  fontWeight: FontWeight.w900,
+                  fontWeight: FontWeight.w800,
                   color: titleColor,
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Text(
-                '+$amount Kredi Hesabına Tanımlandı',
+                '+$amount kredi hesabına tanımlandı.',
                 textAlign: TextAlign.center,
                 style: GoogleFonts.outfit(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: accentColor,
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w500,
+                  color: mutedColor,
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 22),
               ElevatedButton(
-                onPressed: () => Navigator.pop(context),
+                onPressed: () => Navigator.pop(dialogCtx),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
+                  backgroundColor: titleColor,
+                  foregroundColor: dialogBg,
                   minimumSize: const Size(double.infinity, 48),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
                 child: Text(
-                  'HARCAMAYA BAŞLA',
-                  style: GoogleFonts.outfit(fontWeight: FontWeight.w900, fontSize: 14, color: Colors.white),
+                  'Tamam',
+                  style: GoogleFonts.outfit(fontWeight: FontWeight.w700, fontSize: 15),
                 ),
               ),
             ],
@@ -187,6 +161,7 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
     Future<bool> Function() actionFn, {
     VoidCallback? onSuccess,
   }) async {
+    if (_isSpending) return;
     final creditProvider = context.read<CreditProvider>();
     if (creditProvider.balance < cost) {
       HapticFeedback.vibrate();
@@ -200,28 +175,33 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
       return;
     }
 
-    final success = await actionFn();
-    if (!mounted) return;
-    if (success) {
-      HapticFeedback.mediumImpact();
-      await context.read<UserProvider>().loadCurrentUser();
+    _isSpending = true;
+    try {
+      final success = await actionFn();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('🚀 $action işlemi başarıyla gerçekleştirildi! (-$cost Kredi)'),
-          backgroundColor: AppColors.success,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-      onSuccess?.call();
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('İşlem tamamlanamadı, lütfen tekrar deneyin.'),
-          backgroundColor: AppColors.error,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      if (success) {
+        HapticFeedback.mediumImpact();
+        await context.read<UserProvider>().loadCurrentUser();
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('🚀 $action işlemi başarıyla gerçekleştirildi! (-$cost Kredi)'),
+            backgroundColor: AppColors.success,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        onSuccess?.call();
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('İşlem tamamlanamadı, lütfen tekrar deneyin.'),
+            backgroundColor: AppColors.error,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } finally {
+      _isSpending = false;
     }
   }
 
@@ -303,20 +283,15 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
   }
 
   Widget _buildBalanceCard(CreditProvider creditProvider, bool isDark, Color cardColor, Color textColor) {
+    final borderColor = isDark ? AppColors.borderDark : AppColors.borderLight;
+    final mutedColor = isDark ? AppColors.textSecondaryDark : AppColors.textSecondary;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
         color: cardColor,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: isDark ? const Color(0xFF262934) : const Color(0xFFEEEEEE)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.05),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: borderColor),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -324,16 +299,14 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFFFFD700), Color(0xFFFFA500)],
-                  ),
-                  borderRadius: BorderRadius.circular(18),
+                  color: textColor,
+                  borderRadius: BorderRadius.circular(14),
                 ),
-                child: const Icon(Icons.bolt_rounded, color: Colors.black, size: 32),
+                child: Icon(Icons.bolt_rounded, color: cardColor, size: 28),
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 14),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -341,18 +314,18 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
                     '${creditProvider.balance}',
                     style: GoogleFonts.outfit(
                       fontSize: 32,
-                      fontWeight: FontWeight.w900,
+                      fontWeight: FontWeight.w800,
                       color: textColor,
                       height: 1.0,
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'MEVCUT KREDİ BAKİYESİ',
+                    'Mevcut kredi bakiyesi',
                     style: GoogleFonts.outfit(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      color: isDark ? Colors.white70 : const Color(0xFF555555),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: mutedColor,
                     ),
                   ),
                 ],
@@ -361,21 +334,22 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
           ),
           if (creditProvider.streak > 0)
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
-                color: const Color(0xFFFF5722),
-                borderRadius: BorderRadius.circular(16),
+                color: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: borderColor),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.local_fire_department_rounded, color: Colors.white, size: 18),
+                  Icon(Icons.local_fire_department_rounded, color: textColor, size: 16),
                   const SizedBox(width: 4),
                   Text(
-                    '${creditProvider.streak} GÜN',
+                    '${creditProvider.streak} gün',
                     style: GoogleFonts.outfit(
                       fontSize: 12,
-                      fontWeight: FontWeight.w900,
-                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                      color: textColor,
                     ),
                   ),
                 ],
@@ -390,14 +364,16 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
     final watched = creditProvider.todayAdWatches;
     final maxWatches = CreditService.maxDailyAdWatches;
     final progress = (watched / maxWatches).clamp(0.0, 1.0);
+    final borderColor = isDark ? AppColors.borderDark : AppColors.borderLight;
+    final mutedColor = isDark ? AppColors.textSecondaryDark : AppColors.textSecondary;
 
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: cardColor,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: isDark ? const Color(0xFF262934) : const Color(0xFFEEEEEE)),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: borderColor),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -405,26 +381,30 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'GÜNLÜK REKLAM İZLEME HAKKI',
-                style: GoogleFonts.outfit(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w900,
-                  color: isDark ? Colors.white70 : const Color(0xFF333333),
+              Flexible(
+                child: Text(
+                  'Günlük reklam hakkı',
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.outfit(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: textColor,
+                  ),
                 ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: AppColors.primary,
-                  borderRadius: BorderRadius.circular(12),
+                  color: textColor,
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
-                  '$watched / $maxWatches İZLENDİ',
+                  '$watched / $maxWatches',
                   style: GoogleFonts.outfit(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w900,
-                    color: Colors.white,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: cardColor,
                   ),
                 ),
               ),
@@ -432,12 +412,12 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
           ),
           const SizedBox(height: 14),
           ClipRRect(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(6),
             child: LinearProgressIndicator(
               value: progress,
-              minHeight: 10,
-              backgroundColor: isDark ? const Color(0xFF262934) : const Color(0xFFE5E8EE),
-              color: AppColors.primary,
+              minHeight: 8,
+              backgroundColor: isDark ? const Color(0xFF27272A) : const Color(0xFFE4E4E7),
+              color: textColor,
             ),
           ),
           const SizedBox(height: 10),
@@ -445,18 +425,18 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Her reklam +${CreditService.rewardWatchAd} Kredi kazandırır',
+                'Her reklam +${CreditService.rewardWatchAd} kredi',
                 style: GoogleFonts.outfit(
                   fontSize: 12,
-                  color: isDark ? Colors.white70 : const Color(0xFF555555),
-                  fontWeight: FontWeight.w600,
+                  color: mutedColor,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
               Text(
-                'Kalan Hak: ${creditProvider.remainingAdWatches}',
+                'Kalan: ${creditProvider.remainingAdWatches}',
                 style: GoogleFonts.outfit(
                   fontSize: 12,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   color: textColor,
                 ),
               ),
@@ -469,59 +449,50 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
 
   Widget _buildWatchAdButton(CreditProvider creditProvider, bool isDark) {
     final canWatch = creditProvider.canWatchAd;
+    final bg = canWatch
+        ? (isDark ? Colors.white : AppColors.black)
+        : (isDark ? const Color(0xFF27272A) : const Color(0xFFE4E4E7));
+    final fg = canWatch
+        ? (isDark ? AppColors.black : Colors.white)
+        : (isDark ? AppColors.textSecondaryDark : AppColors.textSecondary);
 
-    return ScaleTransition(
-      scale: canWatch ? _pulseAnimation : const AlwaysStoppedAnimation(1.0),
-      child: GestureDetector(
-        onTap: canWatch && !_isAdLoading ? _watchAd : null,
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(vertical: 18),
-          decoration: BoxDecoration(
-            gradient: canWatch
-                ? const LinearGradient(
-                    colors: [Color(0xFF8A2BE2), Color(0xFF6A0DAD)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  )
-                : const LinearGradient(colors: [Colors.grey, Colors.grey]),
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: canWatch
-                ? [
-                    BoxShadow(
-                      color: const Color(0xFF8A2BE2).withValues(alpha: 0.4),
-                      blurRadius: 16,
-                      offset: const Offset(0, 6),
-                    ),
-                  ]
-                : [],
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (_isAdLoading)
-                const SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
-                )
-              else ...[
-                const Icon(Icons.play_circle_fill_rounded, color: Colors.white, size: 28),
-                const SizedBox(width: 12),
-                Text(
+    return GestureDetector(
+      onTap: canWatch && !_isAdLoading ? _watchAd : null,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (_isAdLoading)
+              SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(color: fg, strokeWidth: 2.2),
+              )
+            else ...[
+              Icon(Icons.play_circle_outline_rounded, color: fg, size: 22),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
                   canWatch
-                      ? 'REKLAM İZLE (+${CreditService.rewardWatchAd} KREDİ KAZAN)'
-                      : 'GÜNLÜK LİMİT DOLDU (${CreditService.maxDailyAdWatches}/${CreditService.maxDailyAdWatches})',
+                      ? 'Reklam İzle (+${CreditService.rewardWatchAd} Kredi)'
+                      : 'Günlük limit doldu (${CreditService.maxDailyAdWatches}/${CreditService.maxDailyAdWatches})',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.outfit(
                     fontSize: 15,
-                    fontWeight: FontWeight.w900,
-                    color: Colors.white,
-                    letterSpacing: 0.5,
+                    fontWeight: FontWeight.w700,
+                    color: fg,
                   ),
                 ),
-              ],
+              ),
             ],
-          ),
+          ],
         ),
       ),
     );
@@ -529,14 +500,15 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
 
   Widget _buildDailyStreakCard(CreditProvider creditProvider, bool isDark, Color cardColor, Color textColor) {
     final claimed = creditProvider.dailyRewardClaimed;
+    final borderColor = isDark ? AppColors.borderDark : AppColors.borderLight;
 
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: cardColor,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: isDark ? const Color(0xFF262934) : const Color(0xFFEEEEEE)),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: borderColor),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -546,13 +518,13 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
             children: [
               Row(
                 children: [
-                  const Icon(Icons.calendar_today_rounded, color: AppColors.primary, size: 20),
+                  Icon(Icons.calendar_today_outlined, color: textColor, size: 18),
                   const SizedBox(width: 8),
                   Text(
-                    'GÜNLÜK GİRİŞ ÖDÜLÜ',
+                    'Günlük giriş ödülü',
                     style: GoogleFonts.outfit(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w900,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
                       color: textColor,
                     ),
                   ),
@@ -561,48 +533,59 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFD700),
+                  color: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
                   borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: borderColor),
                 ),
                 child: Text(
-                  '+${CreditService.rewardDailyLogin} KREDİ/GÜN',
+                  '+${CreditService.rewardDailyLogin} kredi/gün',
                   style: GoogleFonts.outfit(
                     fontSize: 11,
-                    fontWeight: FontWeight.w900,
-                    color: Colors.black,
+                    fontWeight: FontWeight.w700,
+                    color: textColor,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           ElevatedButton(
             onPressed: claimed
                 ? null
                 : () async {
                     HapticFeedback.heavyImpact();
                     final success = await creditProvider.claimDailyReward();
-                    if (success && mounted) {
+                    if (!mounted) return;
+                    if (success) {
                       _showRewardDialog(CreditService.rewardDailyLogin);
+                    } else {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Günlük ödül şu an alınamadı. Daha sonra tekrar deneyin.'),
+                          backgroundColor: AppColors.error,
+                          behavior: SnackBarBehavior.floating,
+                        ),
+                      );
                     }
                   },
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              disabledBackgroundColor: isDark ? const Color(0xFF262934) : const Color(0xFFE5E8EE),
-              foregroundColor: Colors.white,
+              backgroundColor: textColor,
+              disabledBackgroundColor: isDark ? const Color(0xFF27272A) : const Color(0xFFE4E4E7),
+              foregroundColor: cardColor,
               minimumSize: const Size(double.infinity, 46),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              elevation: 0,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
             child: Text(
               claimed
-                  ? 'BUGÜNKÜ ÖDÜL ALINDI ✔'
-                  : 'BUGÜNKÜ ÖDÜLÜ AL (+${CreditService.rewardDailyLogin} KREDİ)',
+                  ? 'Bugünkü ödül alındı'
+                  : 'Bugünkü ödülü al (+${CreditService.rewardDailyLogin} Kredi)',
               style: GoogleFonts.outfit(
-                fontSize: 13,
-                fontWeight: FontWeight.w900,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
                 color: claimed
-                    ? (isDark ? Colors.white54 : Colors.black54)
-                    : Colors.white,
+                    ? (isDark ? AppColors.textSecondaryDark : AppColors.textSecondary)
+                    : cardColor,
               ),
             ),
           ),
@@ -612,24 +595,26 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
   }
 
   Widget _buildSpendOptionsList(CreditProvider creditProvider, bool isDark, Color cardColor, Color textColor) {
+    final borderColor = isDark ? AppColors.borderDark : AppColors.borderLight;
+    final surfaceColor = isDark ? AppColors.surfaceDark : AppColors.surfaceLight;
+    final mutedColor = isDark ? AppColors.textSecondaryDark : AppColors.textSecondary;
+
     final spendItems = <Map<String, dynamic>>[
       {
-        'title': 'Profil Boost (30 Dk)',
+        'title': 'Profil Öne Çıkar (30 Dk)',
         'subtitle': 'Profilini en üst sıraya taşı',
         'cost': CreditService.costBoost,
         'buttonLabel': '${CreditService.costBoost} Kredi',
         'icon': Icons.bolt_rounded,
-        'color': const Color(0xFFFF9800),
         'action': () => creditProvider.spendBoost(),
         'onSuccess': null,
       },
       {
         'title': 'Seni Beğenenleri Gör',
-        'subtitle': 'Profilini beğenenleri 24 saat aç',
+        'subtitle': 'Beğenenleri 24 saat boyunca aç',
         'cost': CreditService.costSeeWhoLikedYou,
         'buttonLabel': '${CreditService.costSeeWhoLikedYou} Kredi',
-        'icon': Icons.visibility_rounded,
-        'color': const Color(0xFFE91E63),
+        'icon': Icons.visibility_outlined,
         'action': () => creditProvider.spendSeeWhoLiked(),
         'onSuccess': () {
           if (!mounted) return;
@@ -639,11 +624,10 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
       },
       {
         'title': 'Süper Beğeni',
-        'subtitle': 'Keşfet kartlarında yıldız butonuna dokun',
+        'subtitle': 'Keşfet kartlarındaki yıldız butonunu kullan',
         'cost': CreditService.costSuperLike,
         'buttonLabel': 'Keşfet (${CreditService.costSuperLike})',
-        'icon': Icons.star_rounded,
-        'color': const Color(0xFF2196F3),
+        'icon': Icons.star_outline_rounded,
         'routeDiscover': true,
       },
       {
@@ -651,8 +635,7 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
         'subtitle': 'Keşfet ekranındaki geri al butonunu kullan',
         'cost': CreditService.costUndoSwipe,
         'buttonLabel': 'Keşfet (${CreditService.costUndoSwipe})',
-        'icon': Icons.replay_rounded,
-        'color': const Color(0xFF4CAF50),
+        'icon': Icons.undo_rounded,
         'routeDiscover': true,
       },
     ];
@@ -661,7 +644,6 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
       children: List.generate(spendItems.length, (index) {
         final item = spendItems[index];
         final cost = item['cost'] as int;
-        final color = item['color'] as Color;
         final icon = item['icon'] as IconData;
         final routeDiscover = item['routeDiscover'] == true;
         final actionFn = item['action'] as Future<bool> Function()?;
@@ -669,24 +651,24 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
         final buttonLabel = item['buttonLabel'] as String;
 
         return Container(
-          margin: const EdgeInsets.only(bottom: 12),
-          padding: const EdgeInsets.all(16),
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: cardColor,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: isDark ? const Color(0xFF262934) : const Color(0xFFEEEEEE)),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: borderColor),
           ),
           child: Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.15),
+                  color: surfaceColor,
                   shape: BoxShape.circle,
                 ),
-                child: Icon(icon, color: color, size: 22),
+                child: Icon(icon, color: textColor, size: 20),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -697,8 +679,8 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.outfit(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w900,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
                         color: textColor,
                       ),
                     ),
@@ -708,8 +690,8 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.outfit(
-                        fontSize: 11,
-                        color: isDark ? Colors.white70 : const Color(0xFF666666),
+                        fontSize: 11.5,
+                        color: mutedColor,
                       ),
                     ),
                   ],
@@ -723,7 +705,7 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
                         MainScaffold.navigateToTabByName(context, 'discover');
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text('${item['title']} özelliğini Keşfet ekranındaki aksiyon butonundan kullanabilirsin.'),
+                            content: Text('${item['title']} özelliğini Keşfet ekranından kullanabilirsin.'),
                             behavior: SnackBarBehavior.floating,
                           ),
                         );
@@ -735,20 +717,19 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
                           onSuccess: onSuccess,
                         ),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
+                  backgroundColor: textColor,
+                  foregroundColor: cardColor,
                   elevation: 0,
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   minimumSize: Size.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 ),
                 child: Text(
                   buttonLabel,
                   style: GoogleFonts.outfit(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w900,
-                    color: Colors.white,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -760,48 +741,52 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
   }
 
   Widget _buildPromoCodeShortcutCard(bool isDark, Color cardColor, Color textColor) {
+    final borderColor = isDark ? AppColors.borderDark : AppColors.borderLight;
+    final surfaceColor = isDark ? AppColors.surfaceDark : AppColors.surfaceLight;
+    final mutedColor = isDark ? AppColors.textSecondaryDark : AppColors.textSecondary;
+
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: cardColor,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: isDark ? const Color(0xFF262934) : const Color(0xFFEEEEEE)),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: borderColor),
       ),
       child: Row(
         children: [
           Container(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.15),
+              color: surfaceColor,
               shape: BoxShape.circle,
             ),
-            child: const Icon(Icons.confirmation_number_rounded, color: AppColors.primary, size: 22),
+            child: Icon(Icons.confirmation_number_outlined, color: textColor, size: 20),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'PROMOSYON KODU GİR',
+                  'Promosyon kodu gir',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.outfit(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w900,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
                     color: textColor,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Kampanya kodun varsa hemen yükle',
+                  'Kampanya kodun varsa hemen kullan',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.outfit(
-                    fontSize: 11,
-                    color: isDark ? Colors.white70 : const Color(0xFF666666),
+                    fontSize: 11.5,
+                    color: mutedColor,
                   ),
                 ),
               ],
@@ -811,20 +796,19 @@ class _WatchAndEarnScreenState extends State<WatchAndEarnScreen>
           ElevatedButton(
             onPressed: () => PromoCodeDialog.show(context),
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
+              backgroundColor: textColor,
+              foregroundColor: cardColor,
               elevation: 0,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               minimumSize: Size.zero,
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
             child: Text(
-              'KODU GİR',
+              'Kodu Gir',
               style: GoogleFonts.outfit(
-                fontSize: 11,
-                fontWeight: FontWeight.w900,
-                color: Colors.white,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),

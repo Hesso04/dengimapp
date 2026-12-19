@@ -220,26 +220,29 @@ class _ErrorBoundaryState extends State<ErrorBoundary> {
   }
 
   Widget _buildDefaultFallback() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final fg = isDark ? Colors.white : const Color(0xFF111113);
+    final muted = isDark ? const Color(0xFFA1A1AA) : const Color(0xFF52525B);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.error_outline, size: 64, color: Colors.red.shade300),
+            Icon(Icons.error_outline, size: 56, color: muted),
             const SizedBox(height: 16),
-            const Text(
+            Text(
               'Bir şeyler yanlış gitti',
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
-                color: Colors.white,
+                color: fg,
               ),
             ),
             const SizedBox(height: 8),
             Text(
               'Lütfen tekrar deneyin.',
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.6)),
+              style: TextStyle(color: muted),
             ),
             const SizedBox(height: 24),
             ElevatedButton.icon(

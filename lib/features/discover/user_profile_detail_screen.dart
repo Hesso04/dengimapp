@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/tier_badge.dart';
 import '../auth/models/user_profile.dart';
 import '../auth/services/discovery_service.dart';
 import '../profile/services/report_block_service.dart';
@@ -19,8 +20,9 @@ import '../../core/utils/error_handler.dart';
 class UserProfileDetailScreen extends StatefulWidget {
   final String? userId;
   final UserProfile? user;
+  final String? heroTag;
 
-  const UserProfileDetailScreen({super.key, this.userId, this.user})
+  const UserProfileDetailScreen({super.key, this.userId, this.user, this.heroTag})
       : assert(userId != null || user != null, 'Either userId or user must be provided');
 
   @override
@@ -83,20 +85,26 @@ class _UserProfileDetailScreenState extends State<UserProfileDetailScreen> {
                 expandedHeight: MediaQuery.of(context).size.height * 0.6,
                 backgroundColor: isDark ? AppColors.scaffoldDark : Colors.white,
                 elevation: 0,
+                stretch: true,
                 leading: const SizedBox.shrink(), // Custom lead handled in Stack
                 flexibleSpace: FlexibleSpaceBar(
+                  stretchModes: const [StretchMode.zoomBackground],
                   background: Stack(
                     fit: StackFit.expand,
                     children: [
                       PageView.builder(
                         itemCount: photoUrls.length,
                         itemBuilder: (context, index) {
-                          return CachedNetworkImage(
+                          final img = CachedNetworkImage(
                             imageUrl: photoUrls[index],
                             fit: BoxFit.cover,
                             placeholder: (context, url) => Container(color: Colors.black12),
                             errorWidget: (context, url, error) => const Icon(Icons.error),
                           );
+                          if (index == 0 && widget.heroTag != null) {
+                            return Hero(tag: widget.heroTag!, child: img);
+                          }
+                          return img;
                         },
                       ),
                       // Gradient Overlay for text readability
@@ -160,13 +168,17 @@ class _UserProfileDetailScreenState extends State<UserProfileDetailScreen> {
                                       ),
                                       if (profile.isVerified) ...[
                                         const SizedBox(width: 8),
-                                        const Icon(Icons.verified, color: Colors.blue, size: 24),
+                                        Icon(Icons.verified_rounded, color: isDark ? Colors.white : AppColors.black, size: 22),
                                       ],
-                                      if (profile.isPremium) ...[
+                                      if (TierBadge.hasBadge(
+                                        tier: profile.subscriptionTier,
+                                        isPremium: profile.isPremium,
+                                      )) ...[
                                         const SizedBox(width: 8),
-                                        ShaderMask(
-                                          shaderCallback: (bounds) => AppColors.goldGradient.createShader(bounds),
-                                          child: const Icon(Icons.star, color: Colors.white, size: 24),
+                                        TierBadge(
+                                          tier: profile.subscriptionTier,
+                                          isPremium: profile.isPremium,
+                                          size: TierBadgeSize.regular,
                                         ),
                                       ],
                                     ],

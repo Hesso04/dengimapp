@@ -69,6 +69,16 @@ class CreditProvider extends ChangeNotifier {
       _streak = streakInfo['streak'] ?? 0;
       _dailyRewardClaimed = streakInfo['claimed'] ?? false;
 
+      // Spark-safe bekleyen davet (+15) ödüllerini otomatik talep et
+      try {
+        final claimedRefCredits = await _creditService.claimPendingReferralRewards();
+        if (claimedRefCredits > 0) {
+          LogService.i("Claimed pending referral rewards: +$claimedRefCredits");
+        }
+      } catch (e) {
+        LogService.w("Pending referral reward claim warning: $e");
+      }
+
       // Bugünkü reklam izleme sayısını çek
       _todayAdWatches = await _creditService.getTodayAdWatchCount();
 

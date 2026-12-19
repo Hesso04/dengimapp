@@ -66,6 +66,8 @@ class ChatService {
                   name: chat.otherUserName.isEmpty ? cachedProfile.name : chat.otherUserName,
                   avatar: chat.otherUserAvatar.isEmpty ? cachedProfile.imageUrl : chat.otherUserAvatar,
                   isOnline: cachedProfile.isOnline,
+                  tier: cachedProfile.subscriptionTier,
+                  isPremium: cachedProfile.isPremium,
                 );
               } else {
                 _loadAndCacheProfile(chat.otherUserId, doc.id);
@@ -95,6 +97,8 @@ class ChatService {
               userId: {
                 'name': userProfile.name,
                 'avatar': userProfile.imageUrl,
+                'subscriptionTier': userProfile.subscriptionTier,
+                'isPremium': userProfile.isPremium,
               }
             }
           }, SetOptions(merge: true));
@@ -317,18 +321,45 @@ class ChatService {
     final existing = await convRef.get();
 
     if (existing.exists) {
-      return deterministicId; // Zaten var, dokunma
+      final deletedFor = List<String>.from(existing.data()?['deletedFor'] ?? []);
+      if (deletedFor.contains(user.uid)) {
+        await convRef.update({
+          'deletedFor': FieldValue.arrayRemove([user.uid]),
+        });
+      }
+      return deterministicId;
     }
 
-    // Yoksa oluştur (yarış koşuluna karşı set merge + create bilinçli olarak)
-    // Not: Cloud Functions tarafı da bu ID ile yazabilir, çakışma riski yok.
+    final Map<String, dynamic> userProfiles = {};
+    for (final uid in ids) {
+      try {
+        final uDoc = await _firestore.collection('users').doc(uid).get();
+        if (uDoc.exists) {
+          final uData = uDoc.data()!;
+          final photos = uData['photoUrls'] as List?;
+          userProfiles[uid] = {
+            'name': (uData['name'] ?? uData['displayName'] ?? 'Kullanıcı').toString(),
+            'avatar': (photos != null && photos.isNotEmpty)
+                ? photos.first.toString()
+                : (uData['imageUrl'] ?? '').toString(),
+            'subscriptionTier': (uData['subscriptionTier'] ?? 'free').toString(),
+            'isPremium': uData['isPremium'] == true,
+          };
+        }
+      } catch (e) {
+        LogService.w("startChat profile preload warning for $uid: $e");
+      }
+    }
+
     await convRef.set({
       'userIds': ids,
+      'userProfiles': userProfiles,
       'lastMessage': '',
       'lastMessageTime': FieldValue.serverTimestamp(),
       'createdAt': FieldValue.serverTimestamp(),
-      'unreadCount': { ids[0]: 0, ids[1]: 0 },   // canonical field (eski kodlarla uyum için unreadCounts da yazılıyor)
-      'unreadCounts': { ids[0]: 0, ids[1]: 0 },
+      'unreadCount': {ids[0]: 0, ids[1]: 0},
+      'unreadCounts': {ids[0]: 0, ids[1]: 0},
+      'deletedFor': <String>[],
     }, SetOptions(merge: true));
 
     return deterministicId;
@@ -474,42 +505,66 @@ class ChatService {
     final user = currentUser;
     if (user == null) return;
 
+    final timestamp = FieldValue.serverTimestamp();
+    String senderName = 'Kullanıcı';
+    String senderAvatar = '';
+    bool isReceiverInChat = false;
+
     try {
-      final timestamp = FieldValue.serverTimestamp();
+      final senderDoc = await _firestore.collection('users').doc(user.uid).get();
+      if (senderDoc.exists) {
+        final sData = senderDoc.data()!;
+        senderName = (sData['name'] ?? 'Kullanıcı').toString();
+        final photos = sData['photoUrls'] as List?;
+        senderAvatar = (photos != null && photos.isNotEmpty)
+            ? photos.first.toString()
+            : (sData['imageUrl'] ?? '').toString();
+      }
+      if (receiverId.isNotEmpty) {
+        final receiverDoc = await _firestore.collection('users').doc(receiverId).get();
+        if (receiverDoc.exists) {
+          isReceiverInChat = receiverDoc.data()?['activeChatId'] == chatId;
+        }
+      }
+    } catch (_) {}
 
-      final messageData = {
-        'senderId': user.uid,
-        'content': content,
-        'timestamp': timestamp,
-        'isRead': false,
-        'type': 'text',
-        'replyToId': replyToId,
-        'replyToContent': replyToContent.length > 50 
-            ? '${replyToContent.substring(0, 50)}...' 
-            : replyToContent,
-      };
+    final messageData = {
+      'senderId': user.uid,
+      'senderName': senderName,
+      'senderAvatar': senderAvatar,
+      'content': content,
+      'timestamp': timestamp,
+      'isRead': false,
+      'isDelivered': isReceiverInChat,
+      'type': 'text',
+      'replyToId': replyToId,
+      'replyToContent': replyToContent.length > 50
+          ? '${replyToContent.substring(0, 50)}...'
+          : replyToContent,
+    };
 
-      final messageRef = await _firestore
-          .collection('conversations')
-          .doc(chatId)
-          .collection('messages')
-          .add(messageData);
-      final messageId = messageRef.id;
+    final messageRef = await _firestore
+        .collection('conversations')
+        .doc(chatId)
+        .collection('messages')
+        .add(messageData);
 
-      // Sohbet meta verisini güncelle
-      await _firestore.collection('conversations').doc(chatId).update({
-        'lastMessage': content,
-        'lastMessageTime': timestamp,
-        'unreadCounts.$receiverId': FieldValue.increment(1),
-      });
-
-      LogService.i("Reply message sent successfully");
-      
-      // Bildirim gönder
-      await _sendChatNotification(receiverId, content, chatId, messageId);
-    } catch (e) {
-      LogService.e("Send reply message error", e);
+    final updates = <String, dynamic>{
+      'lastMessage': content,
+      'lastMessageTime': timestamp,
+      'lastMessageSenderId': user.uid,
+      'deletedFor': FieldValue.arrayRemove([user.uid, receiverId]),
+    };
+    if (!isReceiverInChat && receiverId.isNotEmpty) {
+      updates['unreadCounts.$receiverId'] = FieldValue.increment(1);
     }
+
+    await _firestore.collection('conversations').doc(chatId).update(updates);
+
+    if (!isReceiverInChat && receiverId.isNotEmpty) {
+      await _sendChatNotification(receiverId, content, chatId, messageRef.id);
+    }
+    LogService.i("Reply message sent successfully");
   }
 
   /// Typing indicator güncelle
@@ -541,20 +596,38 @@ class ChatService {
         return;
       }
 
+      // Gönderen bilgisini bildirim belgesine ekle (lokal bildirim tıklamasında sohbet başlığı dolu gelsin)
+      String senderName = 'Kullanıcı';
+      String senderAvatar = '';
+      try {
+        final senderDoc = await _firestore.collection('users').doc(user.uid).get();
+        if (senderDoc.exists && senderDoc.data() != null) {
+          final sData = senderDoc.data()!;
+          senderName = (sData['name'] ?? sData['fullName'] ?? 'Kullanıcı').toString();
+          final photos = sData['photoUrls'];
+          if (photos is List && photos.isNotEmpty && photos.first != null) {
+            senderAvatar = photos.first.toString();
+          } else if (sData['imageUrl'] != null) {
+            senderAvatar = sData['imageUrl'].toString();
+          }
+        }
+      } catch (_) {}
+
       await _firestore.collection('users').doc(targetUid).collection('notifications').add({
         'type': 'message',
-        'title': 'Yeni Mesaj 💬',
+        'title': senderName,
         'body': bodyPreview,
         'senderId': user.uid,
+        'senderName': senderName,
+        'senderAvatar': senderAvatar,
+        'otherUserName': senderName,
+        'otherUserAvatar': senderAvatar,
         'chatId': chatId,
         'messageId': messageId,
         'createdAt': FieldValue.serverTimestamp(),
         'isRead': false,
+        'isNotified': false,
       });
-
-      // GET SENDER NAME
-      final senderDoc = await _firestore.collection('users').doc(user.uid).get();
-      final senderName = senderDoc.data()?['name'] ?? 'Kullanıcı';
 
       // REAL PUSH NOTIFICATION VIA NEXT.JS
       await NotificationService().sendPushNotification(
@@ -622,27 +695,128 @@ class ChatService {
     return docRef.id;
   }
 
-  /// Tüm sohbetleri okundu olarak işaretle
-  Future<void> markAllConversationsAsRead() async {
+  /// Tüm sohbetleri, gelen okunmamış mesajları ve mesaj bildirimlerini güvenli şekilde okundu işaretler.
+  Future<int> markAllConversationsAsRead() async {
     final user = currentUser;
-    if (user == null) return;
+    if (user == null) return 0;
 
+    int updatedConversations = 0;
     try {
       final conversations = await _firestore
           .collection('conversations')
           .where('userIds', arrayContains: user.uid)
           .get();
 
-      final batch = _firestore.batch();
-      for (var doc in conversations.docs) {
-        batch.update(doc.reference, {
-          'unreadCount.${user.uid}': 0,
-          'unreadCounts.${user.uid}': 0,
-        });
+      final unreadConvIds = <String>[];
+      WriteBatch batch = _firestore.batch();
+      int ops = 0;
+
+      Future<void> flush() async {
+        if (ops > 0) {
+          await batch.commit();
+          batch = _firestore.batch();
+          ops = 0;
+        }
       }
-      await batch.commit();
+
+      for (final doc in conversations.docs) {
+        final data = doc.data();
+        final deletedFor = List<String>.from(data['deletedFor'] ?? []);
+        if (deletedFor.contains(user.uid)) continue;
+
+        final Map<String, dynamic> updates = {};
+        bool needsUpdate = false;
+
+        final rawCounts = data['unreadCounts'];
+        if (rawCounts is Map) {
+          final currentCount = (rawCounts[user.uid] as num?)?.toInt() ?? 0;
+          if (currentCount > 0) {
+            updates['unreadCounts.${user.uid}'] = 0;
+            needsUpdate = true;
+          }
+        } else if (rawCounts == null) {
+          updates['unreadCounts'] = {user.uid: 0};
+        }
+
+        // Legacy: yalnızca Map ise dot-notation güncelle (int ise crash etmesin)
+        final rawLegacy = data['unreadCount'];
+        if (rawLegacy is Map) {
+          final currentLegacy = (rawLegacy[user.uid] as num?)?.toInt() ?? 0;
+          if (currentLegacy > 0) {
+            updates['unreadCount.${user.uid}'] = 0;
+            needsUpdate = true;
+          }
+        }
+
+        if (needsUpdate) {
+          batch.update(doc.reference, updates);
+          ops++;
+          updatedConversations++;
+          unreadConvIds.add(doc.id);
+          if (ops >= 400) await flush();
+        }
+      }
+      await flush();
+
+      // Alt koleksiyonlardaki okunmamış gelen mesajları da okundu işaretle
+      for (final convId in unreadConvIds) {
+        try {
+          final msgSnap = await _firestore
+              .collection('conversations')
+              .doc(convId)
+              .collection('messages')
+              .where('isRead', isEqualTo: false)
+              .limit(100)
+              .get();
+
+          WriteBatch msgBatch = _firestore.batch();
+          int msgOps = 0;
+          for (final msgDoc in msgSnap.docs) {
+            if (msgDoc.data()['senderId'] != user.uid) {
+              msgBatch.update(msgDoc.reference, {
+                'isRead': true,
+                'isDelivered': true,
+                'readAt': FieldValue.serverTimestamp(),
+              });
+              msgOps++;
+            }
+          }
+          if (msgOps > 0) await msgBatch.commit();
+        } catch (e) {
+          LogService.w("markAllConversationsAsRead message update warning for $convId: $e");
+        }
+      }
+
+      // İlgili mesaj bildirimlerini de okundu işaretle (Discover'daki bildirim noktası temizlensin)
+      try {
+        final notifSnap = await _firestore
+            .collection('users')
+            .doc(user.uid)
+            .collection('notifications')
+            .where('isRead', isEqualTo: false)
+            .get();
+
+        WriteBatch notifBatch = _firestore.batch();
+        int notifOps = 0;
+        for (final doc in notifSnap.docs) {
+          final type = doc.data()['type']?.toString();
+          if (type == 'message' || type == 'chat') {
+            notifBatch.update(doc.reference, {'isRead': true, 'read': true});
+            notifOps++;
+            if (notifOps >= 400) {
+              await notifBatch.commit();
+              notifBatch = _firestore.batch();
+              notifOps = 0;
+            }
+          }
+        }
+        if (notifOps > 0) await notifBatch.commit();
+      } catch (e) {
+        LogService.w("markAllConversationsAsRead notifications warning: $e");
+      }
     } catch (e) {
       LogService.e("markAllConversationsAsRead error", e);
     }
+    return updatedConversations;
   }
 }

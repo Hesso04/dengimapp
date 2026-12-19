@@ -12,7 +12,11 @@ import '../../core/providers/likes_provider.dart';
 import '../../core/providers/badge_provider.dart';
 import '../../core/providers/user_provider.dart';
 import '../../core/providers/subscription_provider.dart';
+import '../../core/widgets/tier_badge.dart';
+import '../../core/widgets/tactile_scale.dart';
+import '../../core/widgets/staggered_entrance.dart';
 import '../ads/services/ad_service.dart';
+import 'dart:developer' as dev;
 import 'package:cached_network_image/cached_network_image.dart';
 
 
@@ -220,10 +224,11 @@ class _LikesScreenState extends State<LikesScreen> {
           ),
         ),
       );
-    } catch (_) {
+    } catch (e, st) {
+      dev.log('LikesScreen _openMatchChat failed', error: e, stackTrace: st);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Sohbet başlatılamadı.')),
+          const SnackBar(content: Text('Sohbet başlatılamadı. Lütfen tekrar deneyin.')),
         );
       }
     }
@@ -244,10 +249,18 @@ class _LikesScreenState extends State<LikesScreen> {
                 _buildTabs(),
 
                 Expanded(
-                  child: provider.isLoading 
-                    ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
-                    : CustomScrollView(
-                    physics: const BouncingScrollPhysics(),
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 220),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    child: provider.isLoading
+                        ? Center(
+                            key: const ValueKey('likes_loading'),
+                            child: CircularProgressIndicator(color: isDark ? Colors.white : AppColors.black),
+                          )
+                        : CustomScrollView(
+                            key: ValueKey('likes_tab_$_activeTab'),
+                            physics: const BouncingScrollPhysics(),
                     slivers: [
                       if (_activeTab == 1) ...[
                         // Eşleşmeler Listesi (Grid)
@@ -266,9 +279,12 @@ class _LikesScreenState extends State<LikesScreen> {
                               mainAxisSpacing: 12,
                             ),
                             delegate: SliverChildBuilderDelegate(
-                              (context, index) => _UnlockedLikeCard(
-                                user: provider.matches[index],
-                                showActions: false, // Eşleşmelerde aksiyon yok
+                              (context, index) => StaggeredEntrance(
+                                index: index,
+                                child: _UnlockedLikeCard(
+                                  user: provider.matches[index],
+                                  showActions: false, // Eşleşmelerde aksiyon yok
+                                ),
                               ),
                               childCount: provider.matches.length,
                             ),
@@ -300,7 +316,7 @@ class _LikesScreenState extends State<LikesScreen> {
                                               color: theme.colorScheme.onSurface,
                                             ),
                                           ),
-                                          const Icon(Icons.lock_outline_rounded, color: AppColors.primary, size: 16),
+                                          Icon(Icons.lock_outline_rounded, color: isDark ? Colors.white : AppColors.black, size: 16),
                                         ],
                                       ),
                                     ),
@@ -323,11 +339,17 @@ class _LikesScreenState extends State<LikesScreen> {
                                           final isUnlocked = _unlockedLikeUserIds.contains(user.uid);
 
                                           if (isUnlocked) {
-                                            return _UnlockedLikeCard(user: user);
+                                            return StaggeredEntrance(
+                                              index: index,
+                                              child: _UnlockedLikeCard(user: user),
+                                            );
                                           }
 
-                                          return _LockedLikeCard(
-                                            onTap: () => _showLikeUnlockModal(context, user),
+                                          return StaggeredEntrance(
+                                            index: index,
+                                            child: _LockedLikeCard(
+                                              onTap: () => _showLikeUnlockModal(context, user),
+                                            ),
                                           );
                                         },
                                         childCount: provider.likedMeUsers.length,
@@ -362,7 +384,10 @@ class _LikesScreenState extends State<LikesScreen> {
                                         }).toList();
                                         
                                         if (index >= filteredUsers.length) return null;
-                                        return _UnlockedLikeCard(user: filteredUsers[index]);
+                                        return StaggeredEntrance(
+                                          index: index,
+                                          child: _UnlockedLikeCard(user: filteredUsers[index]),
+                                        );
                                       },
                                       childCount: provider.likedMeUsers.where((user) {
                                         final matchesSearch = user.name.toLowerCase().contains(_searchQuery.toLowerCase());
@@ -386,18 +411,11 @@ class _LikesScreenState extends State<LikesScreen> {
                                     width: 120,
                                     height: 120,
                                     decoration: BoxDecoration(
-                                      color: AppColors.surfaceLight,
+                                      color: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
                                       shape: BoxShape.circle,
-                                      border: Border.all(color: AppColors.primary.withValues(alpha: 0.2), width: 1.0),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: AppColors.primary.withValues(alpha: 0.1),
-                                          blurRadius: 20,
-                                          spreadRadius: 5,
-                                        ),
-                                      ],
+                                      border: Border.all(color: isDark ? AppColors.borderDark : AppColors.borderLight, width: 1.0),
                                     ),
-                                    child: const Icon(Icons.favorite_rounded, size: 60, color: AppColors.primary),
+                                    child: Icon(Icons.favorite_outline_rounded, size: 52, color: isDark ? Colors.white : AppColors.black),
                                   ),
                                   const SizedBox(height: 32),
                                   Text(
@@ -426,6 +444,7 @@ class _LikesScreenState extends State<LikesScreen> {
                       ],
                       const SliverToBoxAdapter(child: SizedBox(height: 120)),
                     ],
+                  ),
                   ),
                 ),
               ],
@@ -523,8 +542,8 @@ class _LikesScreenState extends State<LikesScreen> {
               padding: const EdgeInsets.only(top: 8),
               child: Row(
                 children: [
-                  const Icon(Icons.lock_outline_rounded,
-                      color: AppColors.primary, size: 12),
+                  Icon(Icons.lock_outline_rounded,
+                      color: isDark ? Colors.white70 : AppColors.black, size: 12),
                   const SizedBox(width: 6),
                   Text(
                     'Beğenileri filtrelemek için Platinum\'a yükselt',
@@ -579,23 +598,61 @@ class _LikesScreenState extends State<LikesScreen> {
                   padding: const EdgeInsets.only(right: 16, bottom: 8),
                   child: Column(
                     children: [
-                      Container(
-                        decoration: BoxDecoration(
-                          color: cardBg,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: borderColor, width: 1.0),
-                          boxShadow: isDark ? [] : [AppColors.neoShadowSmall],
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(13),
-                          child: CachedNetworkImage(
-                            imageUrl: user.imageUrl,
-                            width: 80,
-                            height: 100,
-                            fit: BoxFit.cover,
-                            placeholder: (context, url) => Container(color: isDark ? Colors.black26 : Colors.black12),
+                      Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Container(
+                            decoration: BoxDecoration(
+                              color: cardBg,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: borderColor, width: 1.0),
+                              boxShadow: isDark ? [] : [AppColors.neoShadowSmall],
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(13),
+                              child: CachedNetworkImage(
+                                imageUrl: user.imageUrl,
+                                width: 80,
+                                height: 100,
+                                fit: BoxFit.cover,
+                                placeholder: (context, url) => Container(
+                                  width: 80,
+                                  height: 100,
+                                  color: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
+                                ),
+                                errorWidget: (context, url, error) => Container(
+                                  width: 80,
+                                  height: 100,
+                                  color: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
+                                  child: Center(
+                                    child: Text(
+                                      user.name.isNotEmpty ? user.name[0].toUpperCase() : '?',
+                                      style: GoogleFonts.outfit(
+                                        fontSize: 24,
+                                        fontWeight: FontWeight.w700,
+                                        color: textColor,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
-                        ),
+                          if (TierBadge.hasBadge(
+                            tier: user.subscriptionTier,
+                            isPremium: user.isPremium,
+                          ))
+                            Positioned(
+                              top: 6,
+                              right: 6,
+                              child: TierBadge(
+                                tier: user.subscriptionTier,
+                                isPremium: user.isPremium,
+                                size: TierBadgeSize.micro,
+                                onPhoto: true,
+                              ),
+                            ),
+                        ],
                       ),
                       const SizedBox(height: 8),
                       Text(
@@ -654,10 +711,10 @@ class _LikesScreenState extends State<LikesScreen> {
               width: 42,
               height: 42,
               decoration: BoxDecoration(
-                color: AppColors.primary,
+                color: isDark ? Colors.white : AppColors.black,
                 borderRadius: BorderRadius.circular(AppColors.neoRadius),
               ),
-              child: const Icon(Icons.favorite_rounded, color: Colors.white, size: 20),
+              child: Icon(Icons.favorite_rounded, color: isDark ? AppColors.black : Colors.white, size: 20),
             ),
           Text(
             'Beğeniler',
@@ -677,10 +734,10 @@ class _LikesScreenState extends State<LikesScreen> {
               width: 42,
               height: 42,
               decoration: BoxDecoration(
-                color: AppColors.primary,
+                color: isDark ? Colors.white : AppColors.black,
                 borderRadius: BorderRadius.circular(AppColors.neoRadius),
               ),
-              child: const Icon(Icons.filter_list_rounded, color: Colors.white, size: 20),
+              child: Icon(Icons.filter_list_rounded, color: isDark ? AppColors.black : Colors.white, size: 20),
             ),
           ),
         ],
@@ -761,17 +818,16 @@ class _LikesScreenState extends State<LikesScreen> {
         curve: Curves.easeInOut,
         padding: const EdgeInsets.symmetric(vertical: 13),
         decoration: BoxDecoration(
-          color: isActive ? AppColors.primary : inactiveBg,
+          color: isActive ? (isDark ? Colors.white : AppColors.black) : inactiveBg,
           borderRadius: BorderRadius.circular(AppColors.neoRadius),
-          boxShadow: isActive ? [AppColors.primaryShadow] : [],
         ),
         child: Text(
           title,
           textAlign: TextAlign.center,
           style: GoogleFonts.outfit(
             fontSize: 13,
-            fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
-            color: isActive ? Colors.white : inactiveText,
+            fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
+            color: isActive ? (isDark ? AppColors.black : Colors.white) : inactiveText,
           ),
         ),
       ),
@@ -797,7 +853,7 @@ class _LikesScreenState extends State<LikesScreen> {
               shape: BoxShape.circle,
               boxShadow: [AppColors.neoShadow],
             ),
-            child: const Icon(Icons.favorite_rounded, size: 40, color: AppColors.primary),
+            child: Icon(Icons.favorite_outline_rounded, size: 38, color: isDark ? Colors.white : AppColors.black),
           ),
           const SizedBox(height: 24),
           Text(
@@ -852,32 +908,27 @@ class _LockedLikeCard extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              // Abstract gradient background instead of a misleading photo
+              // Monochrome calm background instead of rainbow gradient
               Container(
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [
-                      Color(0xFFFFD166),
-                      Color(0xFFFF6B6B),
-                      Color(0xFFC084FC),
-                    ],
+                    colors: isDark
+                        ? [const Color(0xFF27272A), const Color(0xFF141416)]
+                        : [const Color(0xFFD4D4D8), const Color(0xFF71717A)],
                   ),
                 ),
                 child: Center(
                   child: Icon(
-                    Icons.person_rounded,
-                    size: 60,
-                    color: Colors.white.withValues(alpha: 0.3),
+                    Icons.person_outline_rounded,
+                    size: 56,
+                    color: Colors.white.withValues(alpha: 0.25),
                   ),
                 ),
               ),
-              // Blur overlay
               Container(
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.35),
-                ),
+                color: Colors.black.withValues(alpha: 0.25),
               ),
               // Lock icon and text
               Column(
@@ -886,22 +937,21 @@ class _LockedLikeCard extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: AppColors.primary,
+                      color: Colors.black.withValues(alpha: 0.55),
                       shape: BoxShape.circle,
-                      border: Border.all(color: borderColor, width: 1.0),
-                      boxShadow: [AppColors.neoShadowSmall],
+                      border: Border.all(color: Colors.white24, width: 1.0),
                     ),
-                    child: Icon(Icons.lock_outline_rounded, color: isDark ? Colors.white : Colors.black, size: 28),
+                    child: const Icon(Icons.lock_outline_rounded, color: Colors.white, size: 24),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: Text(
-                      "GÖRMEK İÇİN\nPREMIUM'A GEÇ",
+                      "Görmek için dokun",
                       textAlign: TextAlign.center,
                       style: GoogleFonts.outfit(
                         fontSize: 12,
-                        fontWeight: FontWeight.w900,
+                        fontWeight: FontWeight.w700,
                         color: Colors.white,
                         height: 1.3,
                       ),
@@ -937,7 +987,8 @@ class _UnlockedLikeCard extends StatelessWidget {
     final subColor = isDark ? Colors.white.withValues(alpha: 0.7) : Colors.black.withValues(alpha: 0.5);
     final isSuperLike = context.watch<LikesProvider>().superLikerIds.contains(user.uid);
 
-    return GestureDetector(
+    return TactileScale(
+      scaleFactor: 0.97,
       onTap: () => _showProfileDetail(context),
       child: Container(
         decoration: BoxDecoration(
@@ -955,7 +1006,19 @@ class _UnlockedLikeCard extends StatelessWidget {
               CachedNetworkImage(
                 imageUrl: user.imageUrl,
                 fit: BoxFit.cover,
-                placeholder: (context, url) => Container(color: isDark ? Colors.black26 : Colors.white),
+                placeholder: (context, url) => Container(
+                  color: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
+                ),
+                errorWidget: (context, url, error) => Container(
+                  color: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
+                  child: Center(
+                    child: Icon(
+                      Icons.person_outline_rounded,
+                      size: 48,
+                      color: isDark ? Colors.white24 : Colors.black26,
+                    ),
+                  ),
+                ),
               ),
 
               if (isSuperLike)
@@ -1005,16 +1068,33 @@ class _UnlockedLikeCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        "${user.name}, ${user.age}".toUpperCase(),
-                        style: GoogleFonts.outfit(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w900,
-                          color: textColor,
-                          letterSpacing: -0.5,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              "${user.name}, ${user.age}".toUpperCase(),
+                              style: GoogleFonts.outfit(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w900,
+                                color: textColor,
+                                letterSpacing: -0.5,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (TierBadge.hasBadge(
+                            tier: user.subscriptionTier,
+                            isPremium: user.isPremium,
+                          )) ...[
+                            const SizedBox(width: 5),
+                            TierBadge(
+                              tier: user.subscriptionTier,
+                              isPremium: user.isPremium,
+                              size: TierBadgeSize.micro,
+                            ),
+                          ],
+                        ],
                       ),
                       const SizedBox(height: 4),
                       Row(
@@ -1080,20 +1160,20 @@ class _UnlockedLikeCard extends StatelessWidget {
                             width: double.infinity,
                             height: 38,
                             decoration: BoxDecoration(
-                              color: AppColors.primary,
+                              color: isDark ? Colors.white : AppColors.black,
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                const Icon(Icons.chat_bubble_rounded, color: Colors.white, size: 14),
+                                Icon(Icons.chat_bubble_rounded, color: isDark ? AppColors.black : Colors.white, size: 14),
                                 const SizedBox(width: 6),
                                 Text(
                                   'MESAJ AT',
                                   style: GoogleFonts.outfit(
                                     fontSize: 11,
-                                    fontWeight: FontWeight.w900,
-                                    color: Colors.white,
+                                    fontWeight: FontWeight.w800,
+                                    color: isDark ? AppColors.black : Colors.white,
                                   ),
                                 ),
                               ],
@@ -1194,8 +1274,11 @@ class _UnlockedLikeCard extends StatelessWidget {
           ),
         ),
       );
-    } catch (_) {
-      messenger.showSnackBar(const SnackBar(content: Text('Sohbet başlatılamadı.')));
+    } catch (e, st) {
+      dev.log('LikesScreen _openMatchMessage failed', error: e, stackTrace: st);
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Sohbet başlatılamadı. Lütfen tekrar deneyin.')),
+      );
     }
   }
 
@@ -1254,11 +1337,11 @@ class _UnlockedLikeCard extends StatelessWidget {
                       width: double.infinity,
                       height: 400,
                       fit: BoxFit.cover,
-                      placeholder: (context, url) => const Center(child: CircularProgressIndicator(color: Colors.black)),
+                      placeholder: (context, url) => Center(child: CircularProgressIndicator(color: sheetText)),
                       errorWidget: (context, url, error) => Container(
                         height: 400,
-                        color: Colors.white,
-                        child: const Icon(Icons.person, size: 100, color: Colors.black26),
+                        color: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
+                        child: Icon(Icons.person_outline_rounded, size: 80, color: sheetSubText),
                       ),
                     ),
                   ),
@@ -1269,32 +1352,48 @@ class _UnlockedLikeCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        "${user.name}, ${user.age}".toUpperCase(),
-                        style: GoogleFonts.outfit(
-                          fontSize: 28,
-                          fontWeight: FontWeight.w900,
-                          color: Colors.black,
-                        ),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              "${user.name}, ${user.age}",
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.outfit(
+                                fontSize: 26,
+                                fontWeight: FontWeight.w800,
+                                color: sheetText,
+                              ),
+                            ),
+                          ),
+                          if (TierBadge.hasBadge(
+                            tier: user.subscriptionTier,
+                            isPremium: user.isPremium,
+                          )) ...[
+                            const SizedBox(width: 8),
+                            TierBadge(
+                              tier: user.subscriptionTier,
+                              isPremium: user.isPremium,
+                              size: TierBadgeSize.regular,
+                            ),
+                          ],
+                        ],
                       ),
-                      
-                      ...[
                       const SizedBox(height: 8),
                       Row(
                         children: [
-                          const Icon(Icons.location_on, size: 18, color: Colors.black),
+                          Icon(Icons.location_on_outlined, size: 17, color: sheetSubText),
                           const SizedBox(width: 4),
                           Text(
-                            user.location.toUpperCase(),
+                            user.location,
                             style: GoogleFonts.outfit(
                               fontSize: 14,
-                              color: Colors.black.withValues(alpha: 0.5),
-                              fontWeight: FontWeight.w800,
+                              color: sheetSubText,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                         ],
                       ),
-                    ],
                       
                       if (user.bio != null && user.bio!.isNotEmpty) ...[
                         const SizedBox(height: 20),
@@ -1357,19 +1456,24 @@ class _UnlockedLikeCard extends StatelessWidget {
                                   _acceptLike(context);
                                 },
                                 child: Container(
-                                  padding: const EdgeInsets.symmetric(vertical: 16),
+                                  padding: const EdgeInsets.symmetric(vertical: 14),
                                   decoration: BoxDecoration(
-                                    color: AppColors.primary,
-                                    borderRadius: BorderRadius.circular(16),
-                                    border: Border.all(color: Color(0xFFEEEEEE), width: 1.0),
-                                    boxShadow: [AppColors.neoShadowSmall],
+                                    color: isDark ? Colors.white : AppColors.black,
+                                    borderRadius: BorderRadius.circular(14),
                                   ),
                                   child: Row(
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     children: [
-                                      const Icon(Icons.favorite, color: Colors.white),
+                                      Icon(Icons.favorite_rounded, color: isDark ? AppColors.black : Colors.white, size: 20),
                                       const SizedBox(width: 8),
-                                      Text("EŞLEŞ", style: GoogleFonts.outfit(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 14)),
+                                      Text(
+                                        "Eşleş",
+                                        style: GoogleFonts.outfit(
+                                          color: isDark ? AppColors.black : Colors.white,
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 14,
+                                        ),
+                                      ),
                                     ],
                                   ),
                                 ),

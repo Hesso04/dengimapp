@@ -144,13 +144,22 @@ class DiscoveryProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> activateBoost() async {
+  Future<bool> activateBoost() async {
     try {
-      await _discoveryService.activateBoost();
-      AnalyticsService().logEvent(name: 'boost_activated', parameters: {});
+      final ok = await _discoveryService.activateBoost();
+      if (ok) {
+        AnalyticsService().logEvent(name: 'boost_activated', parameters: {});
+      }
+      return ok;
     } catch (e) {
       LogService.e("Error activating boost", e);
+      return false;
     }
+  }
+
+  /// Geri alma (Undo) yapıldığında kullanıcının tekrar gösterilebilmesi için görülmüşler listesinden çıkar.
+  void unseeUser(String uid) {
+    _seenUserIds.remove(uid);
   }
 
   /// Oturum boyunca biriken görülmüş kullanıcı listesini sıfırla.

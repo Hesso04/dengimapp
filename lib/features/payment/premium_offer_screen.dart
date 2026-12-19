@@ -83,29 +83,34 @@ class _PremiumOfferScreenState extends State<PremiumOfferScreen> {
                       const SizedBox(height: 12),
                       _buildHeader(context, provider, isDark, textColor),
                       const SizedBox(height: 16),
-                      _buildPromoBanner(),
-                      const SizedBox(height: 20),
+                      if (provider.currentTier != 'platinum') ...[
+                        _buildPromoBanner(),
+                        const SizedBox(height: 20),
+                      ],
 
                       // Tier Selector or VIP status
                       if (provider.currentTier == 'gold') ...[
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFFFD700).withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: const Color(0xFFFFD700)),
+                            color: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: isDark ? AppColors.borderDark : AppColors.borderLight),
                           ),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              const Icon(Icons.star_rounded, color: Color(0xFFFFD700), size: 20),
+                              Icon(Icons.star_outline_rounded, color: textColor, size: 18),
                               const SizedBox(width: 8),
-                              Text(
-                                'GOLD ÜYESİSİNİZ — PLATINUM\'A YÜKSELTİN',
-                                style: GoogleFonts.outfit(
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 12,
-                                  color: const Color(0xFFFFD700),
+                              Flexible(
+                                child: Text(
+                                  'Gold üyesisiniz — Platinum\'a yükseltin',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.outfit(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 12.5,
+                                    color: textColor,
+                                  ),
                                 ),
                               ),
                             ],
@@ -215,30 +220,33 @@ class _PremiumOfferScreenState extends State<PremiumOfferScreen> {
                 ],
               ),
             ),
-            const SizedBox(width: 8),
-            Consumer<CreditProvider>(
-              builder: (context, credit, _) => Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                decoration: BoxDecoration(
-                  color: AppColors.primary,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.bolt_rounded, color: Colors.white, size: 18),
-                    const SizedBox(width: 4),
-                    Text(
-                      '${credit.balance} Kr',
-                      style: GoogleFonts.outfit(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w900,
-                        color: Colors.white,
+            if (provider.currentTier != 'platinum') ...[
+              const SizedBox(width: 8),
+              Consumer<CreditProvider>(
+                builder: (context, credit, _) => Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: isDark ? AppColors.borderDark : AppColors.borderLight),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.bolt_rounded, color: textColor, size: 16),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${credit.balance} Kr',
+                        style: GoogleFonts.outfit(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: textColor,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
+            ],
           ],
         ),
       ],

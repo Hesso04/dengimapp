@@ -15,10 +15,16 @@ import 'package:share_plus/share_plus.dart';
 import 'widgets/video_player_modal.dart';
 import '../../core/providers/credit_provider.dart';
 import '../../core/providers/subscription_provider.dart';
+import '../../core/providers/discovery_provider.dart';
+import '../../core/providers/chat_provider.dart';
 import '../../core/services/biometric_service.dart';
 import '../../core/services/pin_lock_service.dart';
+import '../../core/services/notification_service.dart';
+import '../../core/widgets/tier_badge.dart';
+import '../../core/widgets/tactile_scale.dart';
 import '../payment/premium_offer_screen.dart';
 import '../ads/screens/watch_and_earn_screen.dart';
+import '../../core/services/credit_service.dart';
 import 'widgets/voice_profile_player.dart';
 
 
@@ -49,22 +55,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
         final profile = userProvider.currentUser;
 
         if (userProvider.isLoading && profile == null) {
-          return const Scaffold(
-            backgroundColor: AppColors.scaffold,
-            body: Center(child: CircularProgressIndicator(color: AppColors.primary)),
+          final isDarkLoading = Theme.of(context).brightness == Brightness.dark;
+          return Scaffold(
+            backgroundColor: isDarkLoading ? AppColors.scaffoldDark : AppColors.scaffold,
+            body: Center(
+              child: CircularProgressIndicator(
+                color: isDarkLoading ? Colors.white : AppColors.black,
+              ),
+            ),
           );
         }
 
-        final name = profile?.name ?? 'Kullanıcı';
+        final name = (profile?.name.trim().isNotEmpty == true) ? profile!.name.trim() : 'Kullanıcı';
         final age = profile?.age ?? 18;
         final photoUrl = (profile?.photoUrls != null && profile!.photoUrls!.isNotEmpty)
             ? profile.photoUrls!.first
-            : 'https://images.unsplash.com/photo-1511367461989-f85a21fda167?w=500';
-        final location = profile?.country ?? 'Konum Belirtilmedi';
-        final bio = profile?.bio ?? 'Henüz bir biyografi eklenmemiş.';
-        final job = profile?.job ?? 'Belirtilmedi';
-        final education = profile?.education ?? 'Belirtilmedi';
-        final interests = profile?.interests.join(', ') ?? 'Belirtilmedi';
+            : '';
+        final location = (profile?.country.trim().isNotEmpty == true) ? profile!.country.trim() : 'Konum Belirtilmedi';
+        final bio = (profile?.bio?.trim().isNotEmpty == true) ? profile!.bio!.trim() : 'Henüz bir biyografi eklenmemiş.';
+        final job = (profile?.job?.trim().isNotEmpty == true) ? profile!.job!.trim() : 'Belirtilmemiş';
+        final education = (profile?.education?.trim().isNotEmpty == true) ? profile!.education!.trim() : 'Belirtilmemiş';
+        final interests = (profile?.interests.isNotEmpty == true) ? profile!.interests.join(', ') : 'Belirtilmemiş';
         final zodiac = profile?.zodiacSign ?? '';
         final relGoalId = profile?.relationshipGoal ?? '';
         final String relGoal;
@@ -105,14 +116,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 // Header Image with Soft Fade
                 Stack(
                   children: [
-                    CachedNetworkImage(
-                      imageUrl: photoUrl,
-                      height: 560,
-                      width: double.infinity,
-                      fit: BoxFit.cover,
-                      placeholder: (context, url) => Container(color: theme.colorScheme.surface),
-                      errorWidget: (context, url, error) => const Icon(Icons.error),
-                    ),
+                    if (photoUrl.isNotEmpty)
+                      CachedNetworkImage(
+                        imageUrl: photoUrl,
+                        height: 440,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                        placeholder: (context, url) => Container(
+                          height: 440,
+                          color: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
+                        ),
+                        errorWidget: (context, url, error) => _buildAvatarFallback(name, isDark),
+                      )
+                    else
+                      _buildAvatarFallback(name, isDark),
                     // Soft fade gradient overlay
                     Positioned(
                       bottom: 0,
@@ -171,26 +188,38 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     children: [
                       Row(
                         children: [
-                          Text(
-                            '${name.toTitleCase()}, $age',
-                            style: GoogleFonts.outfit(
-                              fontSize: 30,
-                              fontWeight: FontWeight.w700,
-                              color: elementColor,
-                              letterSpacing: -0.5,
+                          Flexible(
+                            child: Text(
+                              '${name.toTitleCase()}, $age',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.outfit(
+                                fontSize: 30,
+                                fontWeight: FontWeight.w700,
+                                color: elementColor,
+                                letterSpacing: -0.5,
+                              ),
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          if (profile?.isVerified == true)
-                            const Padding(
-                              padding: EdgeInsets.only(top: 4),
-                              child: Icon(Icons.verified, color: AppColors.primary, size: 28),
+                          if (profile?.isVerified == true) ...[
+                            const SizedBox(width: 10),
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Icon(Icons.verified_rounded, color: isDark ? Colors.white : AppColors.black, size: 24),
                             ),
-                          if (profile?.isPremium == true) ...[
+                          ],
+                          if (TierBadge.hasBadge(
+                            tier: profile?.subscriptionTier,
+                            isPremium: profile?.isPremium == true,
+                          )) ...[
                             const SizedBox(width: 8),
                             Padding(
                               padding: const EdgeInsets.only(top: 4),
-                              child: _buildPremiumBadge(profile?.subscriptionTier ?? 'gold'),
+                              child: TierBadge(
+                                tier: profile?.subscriptionTier,
+                                isPremium: profile?.isPremium == true,
+                                size: TierBadgeSize.regular,
+                              ),
                             ),
                           ],
                         ],
@@ -236,11 +265,47 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
                       const SizedBox(height: 48),
 
-                      _buildCreditAndTierCard(profile),
-                      const SizedBox(height: 24),
-
-                      // Premium Comparison Table (from humble-main)
-                      _buildPremiumComparisonTable(),
+                      Consumer<SubscriptionProvider>(
+                        builder: (context, subProvider, _) {
+                          final effectiveTier = TierBadge.resolveEffectiveTier(
+                            tier: subProvider.currentTier != 'free'
+                                ? subProvider.currentTier
+                                : profile?.subscriptionTier,
+                            isPremium: profile?.isPremium == true,
+                          );
+                          if (effectiveTier == 'platinum') {
+                            return _buildActiveMembershipCard(
+                              isPlatinum: true,
+                              onManage: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(builder: (_) => const PremiumOfferScreen()),
+                              ),
+                            );
+                          }
+                          if (effectiveTier == 'gold') {
+                            return Column(
+                              children: [
+                                _buildActiveMembershipCard(
+                                  isPlatinum: false,
+                                  onManage: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(builder: (_) => const PremiumOfferScreen()),
+                                  ),
+                                ),
+                                const SizedBox(height: 20),
+                                _buildPremiumComparisonTable(),
+                              ],
+                            );
+                          }
+                          return Column(
+                            children: [
+                              _buildCreditAndTierCard(profile),
+                              const SizedBox(height: 24),
+                              _buildPremiumComparisonTable(),
+                            ],
+                          );
+                        },
+                      ),
                       const SizedBox(height: 24),
 
                       Row(
@@ -280,9 +345,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         onTap: () async {
                           await PinLockService().clearAll();
                           await BiometricService().setBiometricLockEnabled(false);
+                          NotificationService().resetUiReady();
                           await AuthService().signOut();
                           if (context.mounted) {
                             context.read<UserProvider>().clearUser();
+                            context.read<DiscoveryProvider>().resetSeenUsers();
+                            context.read<ChatProvider>().reset();
                             Navigator.of(context).pushAndRemoveUntil(
                               MaterialPageRoute(builder: (c) => const LoginScreen()),
                               (route) => false,
@@ -500,12 +568,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: AppColors.primary,
+                color: Colors.white,
                 shape: BoxShape.circle,
-                border: Border.all(color: borderColor, width: 1.0),
-                boxShadow: isDark ? [] : [AppColors.neoShadowSmall],
+                border: Border.all(color: Colors.white24, width: 1.0),
               ),
-              child: const Icon(Icons.play_arrow_rounded, color: Colors.black, size: 36),
+              child: const Icon(Icons.play_arrow_rounded, color: AppColors.black, size: 36),
             ),
             const SizedBox(height: 16),
             Text(
@@ -565,47 +632,46 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final percentage = _calculateCompletionPercentage(profile);
     final message = _getCompletionMessage(percentage);
     
-    // Tam profil ise gösterme
+    // Tam profil ise sade yüksek kontrastlı başarı kartı
     if (percentage == 100) {
+      final bannerBg = isDark ? Colors.white : AppColors.black;
+      final bannerFg = isDark ? AppColors.black : Colors.white;
       return Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          color: AppColors.primary,
+          color: bannerBg,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: isDark ? Colors.white10 : const Color(0xFFEEEEEE), width: 1.0),
-          boxShadow: isDark ? [] : [AppColors.neoShadowSmall],
         ),
         child: Row(
           children: [
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: isDark ? AppColors.cardDark : Colors.white,
+                color: bannerFg.withValues(alpha: 0.14),
                 shape: BoxShape.circle,
-                border: Border.all(color: isDark ? Colors.white10 : const Color(0xFFEEEEEE), width: 1.0),
               ),
-              child: Icon(Icons.verified, color: isDark ? Colors.white : Colors.black, size: 20),
+              child: Icon(Icons.verified_rounded, color: bannerFg, size: 22),
             ),
             const SizedBox(width: 16),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                   Text(
+                  Text(
                     message.toUpperCase(),
                     style: GoogleFonts.outfit(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w900,
-                      color: isDark ? Colors.white : Colors.black,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: bannerFg,
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'PROFİLİN TAMAMEN DOLU VE KEŞFEDİLMEYE HAZIR!',
+                    'Profilin tamamen dolu ve keşfedilmeye hazır.',
                     style: GoogleFonts.outfit(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: isDark ? Colors.white70 : Colors.black.withValues(alpha: 0.7),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: bannerFg.withValues(alpha: 0.8),
                     ),
                   ),
                 ],
@@ -643,8 +709,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 '%$percentage',
                 style: GoogleFonts.outfit(
                   fontSize: 20,
-                  fontWeight: FontWeight.w900,
-                  color: AppColors.primary,
+                  fontWeight: FontWeight.w800,
+                  color: isDark ? Colors.white : AppColors.black,
                 ),
               ),
             ],
@@ -652,17 +718,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
           const SizedBox(height: 12),
           Container(
             decoration: BoxDecoration(
-              color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.black.withValues(alpha: 0.05),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: isDark ? Colors.white : Colors.black, width: 2),
+              color: isDark ? const Color(0xFF27272A) : const Color(0xFFE4E4E7),
+              borderRadius: BorderRadius.circular(8),
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(8),
               child: LinearProgressIndicator(
                 value: percentage / 100,
-                minHeight: 12,
+                minHeight: 8,
                 backgroundColor: Colors.transparent,
-                color: AppColors.primary,
+                color: isDark ? Colors.white : AppColors.black,
               ),
             ),
           ),
@@ -693,16 +758,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                   decoration: BoxDecoration(
-                    color: AppColors.primary,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: isDark ? Colors.white10 : const Color(0xFFEEEEEE), width: 1.0),
+                    color: isDark ? Colors.white : AppColors.black,
+                    borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
                     'TAMAMLA',
                     style: GoogleFonts.outfit(
-                      fontWeight: FontWeight.w900,
+                      fontWeight: FontWeight.w700,
                       fontSize: 12,
-                      color: isDark ? Colors.white : Colors.black,
+                      color: isDark ? AppColors.black : Colors.white,
                     ),
                   ),
                 ),
@@ -714,59 +778,97 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _buildPremiumBadge(String tier) {
+  Widget _buildActiveMembershipCard({
+    required bool isPlatinum,
+    required VoidCallback onManage,
+  }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final isPlatinum = tier.toLowerCase() == 'platinum';
-
-    final gradientColors = isPlatinum
-        ? [const Color(0xFFE5E4E2), const Color(0xFFB4B4B4), const Color(0xFF708090)]
-        : [const Color(0xFFFFD700), const Color(0xFFFFA500)];
-
-    final badgeLabel = isPlatinum ? 'PLATINUM' : 'GOLD';
+    final cardBg = isPlatinum
+        ? (isDark ? Colors.white : AppColors.black)
+        : (isDark ? AppColors.cardDark : Colors.white);
+    final fg = isPlatinum
+        ? (isDark ? AppColors.black : Colors.white)
+        : (isDark ? Colors.white : AppColors.black);
+    final muted = isPlatinum
+        ? fg.withValues(alpha: 0.78)
+        : (isDark ? AppColors.textSecondaryDark : AppColors.textSecondary);
+    final borderColor = isDark ? AppColors.borderDark : AppColors.borderLight;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF121418) : Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: isPlatinum ? const Color(0xFFE5E4E2) : const Color(0xFFFFD700),
-          width: 1.2,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: (isPlatinum ? const Color(0xFFE5E4E2) : const Color(0xFFFFD700))
-                .withValues(alpha: isDark ? 0.25 : 0.3),
-            blurRadius: 8,
-            spreadRadius: 1,
-          ),
-        ],
+        color: cardBg,
+        borderRadius: BorderRadius.circular(18),
+        border: isPlatinum ? null : Border.all(color: borderColor, width: 1),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ShaderMask(
-            shaderCallback: (bounds) => LinearGradient(
-              colors: gradientColors,
-            ).createShader(bounds),
-            child: Icon(
-              isPlatinum ? Icons.workspace_premium_rounded : Icons.star_rounded,
-              size: 14,
-              color: Colors.white,
-            ),
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: fg.withValues(alpha: isPlatinum ? 0.12 : 0.08),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  isPlatinum ? Icons.workspace_premium_rounded : Icons.star_rounded,
+                  color: fg,
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isPlatinum ? 'Platinum Üyelik Aktif' : 'Gold Üyelik Aktif',
+                      style: GoogleFonts.outfit(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: fg,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      isPlatinum
+                          ? 'Tüm özellikler sınırsız açık.'
+                          : 'Platinum\'a yükselterek tüm sınırları kaldır.',
+                      style: GoogleFonts.outfit(
+                        fontSize: 12.5,
+                        color: muted,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 4),
-          ShaderMask(
-            shaderCallback: (bounds) => LinearGradient(
-              colors: gradientColors,
-            ).createShader(bounds),
-            child: Text(
-              badgeLabel,
-              style: GoogleFonts.outfit(
-                fontSize: 10,
-                fontWeight: FontWeight.w900,
-                color: Colors.white,
-                letterSpacing: 0.5,
+          const SizedBox(height: 14),
+          TactileScale(
+            scaleFactor: 0.97,
+            onTap: onManage,
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              decoration: BoxDecoration(
+                color: isPlatinum
+                    ? fg.withValues(alpha: 0.12)
+                    : (isDark ? Colors.white : AppColors.black),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Center(
+                child: Text(
+                  isPlatinum ? 'Üyelik Detayları' : 'Platinum\'a Yükselt',
+                  style: GoogleFonts.outfit(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: isPlatinum ? fg : (isDark ? AppColors.black : Colors.white),
+                  ),
+                ),
               ),
             ),
           ),
@@ -807,15 +909,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [Color(0xFFFFD700), Color(0xFFFFA500)],
-                            ),
+                            color: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
                             borderRadius: BorderRadius.circular(14),
                           ),
-                          child: const Icon(Icons.bolt_rounded, color: Colors.black, size: 24),
+                          child: Icon(Icons.bolt_rounded, color: isDark ? Colors.white : AppColors.black, size: 22),
                         ),
-                        const SizedBox(width: 14),
-                        const SizedBox(width: 14),
+                        const SizedBox(width: 12),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -878,10 +977,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 children: [
                   Expanded(
                     child: _buildMiniBtn(
-                      icon: Icons.play_circle_filled_rounded,
-                      label: 'İZLE & KAZAN ($watchedCount/10)',
-                      color: AppColors.primary,
-                      textColor: Colors.white,
+                      icon: Icons.play_circle_outline_rounded,
+                      label: 'İZLE & KAZAN ($watchedCount/${CreditService.maxDailyAdWatches})',
+                      color: isDark ? Colors.white : AppColors.black,
+                      textColor: isDark ? AppColors.black : Colors.white,
                       onTap: () => Navigator.push(
                         context,
                         MaterialPageRoute(builder: (_) => const WatchAndEarnScreen()),
@@ -973,40 +1072,39 @@ class _ProfileScreenState extends State<ProfileScreen> {
     ];
 
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      margin: const EdgeInsets.symmetric(vertical: 8),
       decoration: BoxDecoration(
         color: bgColor,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: borderColor, width: 1.0),
-        boxShadow: [AppColors.neoShadowSmall],
       ),
       child: Column(
         children: [
           // Header
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF191B22) : const Color(0xFF090A0C),
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(15)),
+              color: isDark ? const Color(0xFF1C1C1F) : AppColors.black,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(17)),
             ),
             child: Row(
               children: [
-                const Icon(Icons.workspace_premium_rounded, color: AppColors.primary, size: 20),
-                const SizedBox(width: 10),
+                const Icon(Icons.workspace_premium_outlined, color: Colors.white, size: 19),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'PAKET KARŞILAŞTIRMASI',
+                    'PAKETLER',
                     style: GoogleFonts.outfit(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w900,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
                       color: Colors.white,
                       letterSpacing: 0.5,
                     ),
                   ),
                 ),
-                _buildTierBadge('GOLD', const Color(0xFFFFD700)),
-                const SizedBox(width: 8),
-                _buildTierBadge('PLATINUM', AppColors.primary),
+                _buildTierBadge('GOLD', Colors.white24),
+                const SizedBox(width: 6),
+                _buildTierBadge('PLATINUM', Colors.white),
               ],
             ),
           ),
@@ -1055,43 +1153,42 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   child: GestureDetector(
                     onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PremiumOfferScreen())),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      padding: const EdgeInsets.symmetric(vertical: 13),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFFFD700),
+                        color: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: borderColor, width: 1.0),
                       ),
                       child: Center(
                         child: Text(
-                          'GOLD\'A GEÇ',
+                          'Gold\'a Geç',
                           style: GoogleFonts.outfit(
                             fontSize: 13,
-                            fontWeight: FontWeight.w900,
-                            color: Colors.black,
+                            fontWeight: FontWeight.w700,
+                            color: textColor,
                           ),
                         ),
                       ),
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 Expanded(
                   child: GestureDetector(
                     onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PremiumOfferScreen())),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      padding: const EdgeInsets.symmetric(vertical: 13),
                       decoration: BoxDecoration(
-                        gradient: const LinearGradient(colors: [Color(0xFFE5E4E2), Color(0xFF708090)]),
+                        color: isDark ? Colors.white : AppColors.black,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: borderColor, width: 1.0),
                       ),
                       child: Center(
                         child: Text(
-                          'PLATINUM\'A GEÇ',
+                          'Platinum\'a Geç',
                           style: GoogleFonts.outfit(
                             fontSize: 13,
-                            fontWeight: FontWeight.w900,
-                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                            color: isDark ? AppColors.black : Colors.white,
                           ),
                         ),
                       ),
@@ -1106,7 +1203,51 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  Widget _buildAvatarFallback(String name, bool isDark) {
+    final initial = name.isNotEmpty ? name[0].toUpperCase() : '?';
+    return Container(
+      height: 360,
+      width: double.infinity,
+      color: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 88,
+              height: 88,
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF27272A) : const Color(0xFFE4E4E7),
+                shape: BoxShape.circle,
+              ),
+              child: Center(
+                child: Text(
+                  initial,
+                  style: GoogleFonts.outfit(
+                    fontSize: 36,
+                    fontWeight: FontWeight.w700,
+                    color: isDark ? Colors.white : AppColors.black,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Profil fotoğrafı ekle',
+              style: GoogleFonts.outfit(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildTierBadge(String label, Color color) {
+    final isLight = color == Colors.white;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
@@ -1117,8 +1258,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
         label,
         style: GoogleFonts.outfit(
           fontSize: 9,
-          fontWeight: FontWeight.w900,
-          color: color == const Color(0xFFFFD700) ? Colors.black : Colors.white,
+          fontWeight: FontWeight.w800,
+          color: isLight ? AppColors.black : Colors.white,
         ),
       ),
     );

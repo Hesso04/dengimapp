@@ -107,12 +107,19 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _checkProfileAndNavigate() async {
     try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('isFirstTime', false);
+      if (!mounted) return;
       final userProvider = Provider.of<UserProvider>(context, listen: false);
       await userProvider.loadCurrentUser();
-      
+
       if (!mounted) return;
 
-      if (userProvider.currentUser != null) {
+      final shouldCreateProfile = userProvider.currentUser == null &&
+          userProvider.profileMissing &&
+          !userProvider.loadHadNetworkError;
+
+      if (!shouldCreateProfile) {
         Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute(builder: (context) => MainScaffold(key: MainScaffold.scaffoldKey)),
           (route) => false,
@@ -126,7 +133,7 @@ class _LoginScreenState extends State<LoginScreen> {
       LogService.e("Profile Navigation Error", e);
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (context) => const CreateProfileScreen()),
+        MaterialPageRoute(builder: (context) => MainScaffold(key: MainScaffold.scaffoldKey)),
       );
     }
   }

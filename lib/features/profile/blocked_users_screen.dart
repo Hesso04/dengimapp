@@ -3,7 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../core/theme/app_colors.dart';
 import '../auth/models/user_profile.dart';
-import '../auth/services/block_service.dart';
+import '../../core/services/block_service.dart';
 
 /// Engellenen kullanıcılar listesi ekranı
 class BlockedUsersScreen extends StatefulWidget {
@@ -50,48 +50,53 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
   }
 
   Future<void> _unblockUser(UserProfile user) async {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final dialogBg = isDark ? const Color(0xFF141416) : Colors.white;
+    final dialogText = isDark ? Colors.white : const Color(0xFF111113);
+    final dialogMuted = isDark ? const Color(0xFFA1A1AA) : const Color(0xFF52525B);
+    final dialogBorder = isDark ? const Color(0xFF27272A) : const Color(0xFFE4E4E7);
+
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF121418),
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: dialogBg,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
-          side: const BorderSide(color: Colors.white10, width: 1.0),
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: dialogBorder, width: 1.0),
         ),
         title: Text(
-          'ENGELİ KALDIR?',
+          'Engeli Kaldır?',
           style: GoogleFonts.outfit(
-            color: Colors.black,
-            fontWeight: FontWeight.w900,
+            color: dialogText,
+            fontWeight: FontWeight.w800,
           ),
         ),
         content: Text(
-          '${user.name} İSİMLİ KULLANICININ ENGELİNİ KALDIRMAK İSTEDİĞİNİZE EMİN MİSİNİZ?',
+          '${user.name} isimli kullanıcının engelini kaldırmak istediğinize emin misiniz?',
           style: GoogleFonts.outfit(
-            color: Colors.black,
-            fontWeight: FontWeight.w700,
+            color: dialogMuted,
+            fontWeight: FontWeight.w500,
           ),
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: () => Navigator.pop(dialogContext, false),
             child: Text(
-              'İPTAL',
-              style: GoogleFonts.outfit(color: AppColors.textSecondary, fontWeight: FontWeight.w900),
+              'İptal',
+              style: GoogleFonts.outfit(color: dialogMuted, fontWeight: FontWeight.w700),
             ),
           ),
           ElevatedButton(
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: () => Navigator.pop(dialogContext, true),
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.black,
+              backgroundColor: isDark ? Colors.white : const Color(0xFF111113),
+              foregroundColor: isDark ? const Color(0xFF111113) : Colors.white,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
-                side: BorderSide(color: Color(0xFFEEEEEE), width: 1.0),
               ),
               elevation: 0,
             ),
-            child: Text('EVET, KALDIR', style: GoogleFonts.outfit(fontWeight: FontWeight.w900, color: Colors.white)),
+            child: Text('Evet, Kaldır', style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
           ),
         ],
       ),
@@ -99,14 +104,25 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
 
     if (confirmed == true) {
       final success = await _blockService.unblockUser(user.uid);
-      if (success && mounted) {
+      if (!mounted) return;
+      if (success) {
         setState(() {
           _blockedUsers.removeWhere((u) => u.uid == user.uid);
         });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            backgroundColor: Colors.black,
-            content: Text('${user.name.toUpperCase()} ENGELİ KALDIRILDI', style: GoogleFonts.outfit(fontWeight: FontWeight.w900, color: Colors.white)),
+            backgroundColor: isDark ? const Color(0xFF27272A) : AppColors.black,
+            content: Text(
+              '${user.name} engeli kaldırıldı.',
+              style: GoogleFonts.outfit(fontWeight: FontWeight.w600, color: Colors.white),
+            ),
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            backgroundColor: AppColors.error,
+            content: Text('Engel kaldırılamadı. Lütfen tekrar deneyin.'),
           ),
         );
       }
@@ -153,7 +169,7 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
     final borderColor = isDark ? Colors.white12 : const Color(0xFFEEEEEE);
 
     if (_isLoading) {
-      return Center(child: CircularProgressIndicator(color: AppColors.primary));
+      return Center(child: CircularProgressIndicator(color: textColor));
     }
 
     if (_error != null) {
@@ -161,20 +177,17 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text('BİR HATA OLUŞTU', style: GoogleFonts.outfit(fontWeight: FontWeight.w900, color: textColor)),
+            Text('Bir hata oluştu', style: GoogleFonts.outfit(fontWeight: FontWeight.w700, color: textColor)),
             const SizedBox(height: 16),
             ElevatedButton(
               onPressed: _loadBlockedUsers,
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  side: BorderSide(color: borderColor, width: 1.0),
-                ),
+                backgroundColor: textColor,
+                foregroundColor: isDark ? AppColors.black : Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 elevation: 0,
               ),
-              child: Text('TEKRAR DENE', style: GoogleFonts.outfit(fontWeight: FontWeight.w900, color: Colors.white)),
+              child: Text('Tekrar Dene', style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
             ),
           ],
         ),
@@ -217,10 +230,10 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
 
     return RefreshIndicator(
       onRefresh: _loadBlockedUsers,
-      color: Colors.white,
-      backgroundColor: AppColors.primary,
+      color: isDark ? AppColors.black : Colors.white,
+      backgroundColor: textColor,
       child: ListView.builder(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(20),
         itemCount: _blockedUsers.length,
         itemBuilder: (context, index) => _buildUserTile(_blockedUsers[index]),
       ),
@@ -230,42 +243,57 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
   Widget _buildUserTile(UserProfile user) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cardColor = isDark ? AppColors.cardDark : Colors.white;
-    final textColor = isDark ? Colors.white : Colors.black;
-    final borderColor = isDark ? Colors.white12 : const Color(0xFFEEEEEE);
-    final photoUrl = user.photoUrls?.isNotEmpty == true
-        ? user.photoUrls!.first
-        : 'https://api.dicebear.com/7.x/avataaars/svg?seed=${user.uid}';
+    final textColor = isDark ? Colors.white : AppColors.black;
+    final borderColor = isDark ? AppColors.borderDark : AppColors.borderLight;
+    final surfaceColor = isDark ? AppColors.surfaceDark : AppColors.surfaceLight;
+    final hasPhoto = user.photoUrls != null && user.photoUrls!.isNotEmpty;
+    final initial = user.name.trim().isNotEmpty ? user.name.trim()[0].toUpperCase() : '?';
+
+    Widget avatarFallback() => Container(
+          color: surfaceColor,
+          child: Center(
+            child: Text(
+              initial,
+              style: GoogleFonts.outfit(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                color: textColor,
+              ),
+            ),
+          ),
+        );
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: cardColor,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: borderColor, width: 1.0),
-        boxShadow: isDark ? [] : [AppColors.neoShadowSmall],
       ),
       child: Row(
         children: [
           // Avatar
           Container(
-            width: 56,
-            height: 56,
+            width: 52,
+            height: 52,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               border: Border.all(color: borderColor, width: 1.0),
             ),
             child: ClipOval(
-              child: CachedNetworkImage(
-                imageUrl: photoUrl,
-                fit: BoxFit.cover,
-                placeholder: (_, __) => Container(color: isDark ? AppColors.surfaceDark : AppColors.scaffold),
-                errorWidget: (_, __, ___) => Icon(Icons.person, color: textColor),
-              ),
+              child: hasPhoto
+                  ? CachedNetworkImage(
+                      imageUrl: user.photoUrls!.first,
+                      fit: BoxFit.cover,
+                      placeholder: (_, __) => avatarFallback(),
+                      errorWidget: (_, __, ___) => avatarFallback(),
+                    )
+                  : avatarFallback(),
             ),
           ),
           
-          const SizedBox(width: 16),
+          const SizedBox(width: 14),
           
           // Info
           Expanded(
@@ -273,24 +301,26 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${user.name}, ${user.age}'.toUpperCase(),
+                  '${user.name}, ${user.age}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.outfit(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w900,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
                     color: textColor,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 3),
                 Row(
                   children: [
-                    const Icon(Icons.block, size: 14, color: AppColors.red),
+                    Icon(Icons.block_rounded, size: 13, color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondary),
                     const SizedBox(width: 4),
                     Text(
-                      'ENGELLENDİ',
+                      'Engellendi',
                       style: GoogleFonts.outfit(
                         fontSize: 12,
-                        color: AppColors.red,
-                        fontWeight: FontWeight.w900,
+                        color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondary,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ],
@@ -303,18 +333,17 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
           GestureDetector(
             onTap: () => _unblockUser(user),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
               decoration: BoxDecoration(
-                color: AppColors.primary,
+                color: textColor,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: borderColor, width: 1.0),
               ),
               child: Text(
-                'KALDIR',
+                'Kaldır',
                 style: GoogleFonts.outfit(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w900,
-                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: isDark ? AppColors.black : Colors.white,
                 ),
               ),
             ),

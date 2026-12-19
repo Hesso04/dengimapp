@@ -89,23 +89,33 @@ class _ChatInputWidgetState extends State<ChatInputWidget> {
 
   void _showOutOfMessageCreditsModal() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sheetBg = isDark ? const Color(0xFF141416) : Colors.white;
+    final textColor = isDark ? Colors.white : const Color(0xFF111113);
+    final mutedColor = isDark ? const Color(0xFFA1A1AA) : const Color(0xFF52525B);
+    final borderColor = isDark ? const Color(0xFF27272A) : const Color(0xFFE4E4E7);
+    final outerMessenger = ScaffoldMessenger.of(context);
 
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (context) {
+      builder: (sheetCtx) {
         return Consumer2<CreditProvider, SubscriptionProvider>(
-          builder: (context, creditProvider, subProvider, _) {
+          builder: (ctx, creditProvider, subProvider, _) {
             final canWatchAd = creditProvider.canWatchAdForMessageCredit;
             final adWatchesToday = creditProvider.messageAdWatchesToday;
 
             return Container(
-              padding: const EdgeInsets.all(24),
+              padding: EdgeInsets.fromLTRB(
+                24,
+                20,
+                24,
+                24 + MediaQuery.of(ctx).padding.bottom,
+              ),
               decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF14161B) : Colors.white,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-                border: Border.all(color: isDark ? const Color(0xFF2D313E) : const Color(0xFFEEEEEE)),
+                color: sheetBg,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                border: Border(top: BorderSide(color: borderColor, width: 1.0)),
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -120,30 +130,31 @@ class _ChatInputWidgetState extends State<ChatInputWidget> {
                   ),
                   const SizedBox(height: 20),
                   Container(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.15),
+                      color: isDark ? const Color(0xFF1E1E22) : const Color(0xFFF4F4F5),
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(Icons.chat_bubble_outline_rounded, color: AppColors.primary, size: 36),
+                    child: Icon(Icons.chat_bubble_outline_rounded, color: textColor, size: 30),
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    'GÜNLÜK MESAJ HAKKIN BİTTİ!',
+                    'Günlük mesaj hakkın bitti',
                     textAlign: TextAlign.center,
                     style: GoogleFonts.outfit(
                       fontSize: 20,
-                      fontWeight: FontWeight.w900,
-                      color: isDark ? Colors.white : Colors.black,
+                      fontWeight: FontWeight.w800,
+                      color: textColor,
                     ),
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Bugünkü 8 ücretsiz mesaj hakkını kullandın. Mesajlaşmaya devam etmek için reklam izle veya Gold/Platinum üyeliğe geç!',
+                    'Bugünkü ücretsiz mesaj hakkını kullandın. Devam etmek için kısa bir reklam izle veya üyeliğe geç.',
                     textAlign: TextAlign.center,
                     style: GoogleFonts.outfit(
-                      fontSize: 13,
-                      color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.6),
+                      fontSize: 13.5,
+                      color: mutedColor,
+                      height: 1.4,
                     ),
                   ),
                   const SizedBox(height: 24),
@@ -152,83 +163,94 @@ class _ChatInputWidgetState extends State<ChatInputWidget> {
                   ElevatedButton(
                     onPressed: canWatchAd
                         ? () {
-                            Navigator.pop(context);
+                            Navigator.pop(sheetCtx);
                             final tier = subProvider.currentTier;
                             AdService().showRewardedAdForMessageCredit(
                               tier: tier,
                               onReward: () async {
                                 final success = await creditProvider.rewardForMessageCreditAd();
-                                if (success && mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('🎉 +1 Mesaj Hakkı Kazandın!'),
-                                      backgroundColor: AppColors.success,
-                                      behavior: SnackBarBehavior.floating,
+                                outerMessenger.showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      success
+                                          ? '+1 mesaj hakkı hesabına eklendi.'
+                                          : 'Mesaj hakkı eklenirken bir sorun oluştu.',
                                     ),
-                                  );
-                                }
+                                    backgroundColor: success ? const Color(0xFF18181B) : AppColors.error,
+                                    behavior: SnackBarBehavior.floating,
+                                  ),
+                                );
+                              },
+                              onAdUnavailable: () {
+                                outerMessenger.showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Şu anda uygun reklam bulunamadı. Lütfen daha sonra tekrar deneyin.'),
+                                    behavior: SnackBarBehavior.floating,
+                                  ),
+                                );
                               },
                             );
                           }
                         : null,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF8A2BE2),
-                      foregroundColor: Colors.white,
+                      backgroundColor: isDark ? Colors.white : const Color(0xFF111113),
+                      foregroundColor: isDark ? const Color(0xFF111113) : Colors.white,
                       minimumSize: const Size(double.infinity, 52),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                      elevation: 3,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      elevation: 0,
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const Icon(Icons.play_circle_fill_rounded, size: 22),
-                        const SizedBox(width: 10),
-                        Text(
-                          canWatchAd
-                              ? 'REKLAM İZLE (+1 MESAJ HAKKI)'
-                              : 'GÜNLÜK REKLAM LİMİTİ DOLDU ($adWatchesToday/10)',
-                          style: GoogleFonts.outfit(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w900,
+                        const Icon(Icons.play_circle_outline_rounded, size: 20),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            canWatchAd
+                                ? 'Reklam İzle (+1 Mesaj Hakkı)'
+                                : 'Günlük reklam limiti doldu ($adWatchesToday/10)',
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.outfit(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
 
                   // Option 2: Buy Subscription (Unlimited)
-                  ElevatedButton(
+                  OutlinedButton(
                     onPressed: () {
-                      Navigator.pop(context);
+                      Navigator.pop(sheetCtx);
                       Navigator.push(
                         context,
                         MaterialPageRoute(builder: (_) => const PremiumOfferScreen()),
                       );
                     },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFFFD700),
-                      foregroundColor: Colors.black,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: textColor,
+                      side: BorderSide(color: borderColor, width: 1.2),
                       minimumSize: const Size(double.infinity, 52),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                      elevation: 2,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const Icon(Icons.workspace_premium_rounded, size: 22),
-                        const SizedBox(width: 10),
+                        const Icon(Icons.workspace_premium_outlined, size: 20),
+                        const SizedBox(width: 8),
                         Text(
-                          '👑 SINIRSIZ MESAJLAŞ (ÜYELİK AL)',
+                          'Sınırsız Mesajlaş (Üyelik Al)',
                           style: GoogleFonts.outfit(
                             fontSize: 14,
-                            fontWeight: FontWeight.w900,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 16),
                 ],
               ),
             );
@@ -238,43 +260,63 @@ class _ChatInputWidgetState extends State<ChatInputWidget> {
     );
   }
 
-  void _sendMessage() async {
-    if (_messageController.text.trim().isEmpty) return;
+  Future<void> _sendMessage() async {
+    final text = _messageController.text.trim();
+    if (text.isEmpty) return;
 
     final subProvider = context.read<SubscriptionProvider>();
     final creditProvider = context.read<CreditProvider>();
     final tier = subProvider.currentTier;
+    final replyTo = widget.replyingTo;
 
-    // Free users check daily message credits
-    if (tier == 'free') {
-      if (creditProvider.messageCreditsRemaining <= 0) {
-        _showOutOfMessageCreditsModal();
-        return;
-      }
-      await creditProvider.useMessageCredit();
+    // Free users check daily message credits before sending
+    if (tier == 'free' && creditProvider.messageCreditsRemaining <= 0) {
+      _showOutOfMessageCreditsModal();
+      return;
     }
 
-    final text = _messageController.text.trim();
     _messageController.clear();
     _typingService.stopTyping(widget.chatId);
-    
-    if (widget.replyingTo != null) {
-      _chatService.sendReplyMessage(
-        widget.chatId,
-        text,
-        widget.otherUserId,
-        widget.replyingTo!.id,
-        widget.replyingTo!.content,
-      );
-    } else {
-      _chatService.sendMessage(
-        widget.chatId,
-        text,
-        widget.otherUserId,
-      );
-    }
 
-    widget.onClearReply();
+    try {
+      if (replyTo != null) {
+        await _chatService.sendReplyMessage(
+          widget.chatId,
+          text,
+          widget.otherUserId,
+          replyTo.id,
+          replyTo.content,
+        );
+      } else {
+        await _chatService.sendMessage(
+          widget.chatId,
+          text,
+          widget.otherUserId,
+        );
+      }
+
+      if (tier == 'free') {
+        await creditProvider.useMessageCredit();
+      }
+      widget.onClearReply();
+    } catch (e) {
+      // Restore message text on failure and notify user
+      if (_messageController.text.isEmpty) {
+        _messageController.text = text;
+        _messageController.selection = TextSelection.fromPosition(
+          TextPosition(offset: _messageController.text.length),
+        );
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Mesaj gönderilemedi. Lütfen tekrar deneyin.'),
+            backgroundColor: AppColors.error,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _pickAndSendImage() async {
@@ -470,13 +512,11 @@ class _ChatInputWidgetState extends State<ChatInputWidget> {
             const SizedBox(width: 12),
             Container(
               decoration: BoxDecoration(
-                color: AppColors.primary,
+                color: isDark ? Colors.white : const Color(0xFF111113),
                 shape: BoxShape.circle,
-                border: Border.all(color: borderColor, width: 1.0),
-                boxShadow: isDark ? [] : [AppColors.neoShadowSmall],
               ),
               child: IconButton(
-                icon: const Icon(Icons.send_rounded, color: Colors.white),
+                icon: Icon(Icons.send_rounded, color: isDark ? const Color(0xFF111113) : Colors.white, size: 20),
                 onPressed: _sendMessage,
               ),
             ),
@@ -546,15 +586,20 @@ class _ChatInputWidgetState extends State<ChatInputWidget> {
             ),
             Container(
               decoration: BoxDecoration(
-                color: AppColors.primary,
+                color: isDark ? Colors.white : const Color(0xFF111113),
                 shape: BoxShape.circle,
-                border: Border.all(color: borderColor, width: 1.0),
-                boxShadow: isDark ? [] : [AppColors.neoShadowSmall],
               ),
               child: IconButton(
-                icon: _isUploading 
-                    ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) 
-                    : const Icon(Icons.send_rounded, color: Colors.white),
+                icon: _isUploading
+                    ? SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: isDark ? const Color(0xFF111113) : Colors.white,
+                        ),
+                      )
+                    : Icon(Icons.send_rounded, color: isDark ? const Color(0xFF111113) : Colors.white, size: 20),
                 onPressed: _isUploading ? null : _stopAndSendRecording,
               ),
             ),

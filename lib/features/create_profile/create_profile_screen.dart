@@ -7,7 +7,9 @@ import '../auth/services/profile_service.dart';
 import '../../core/providers/user_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:geolocator/geolocator.dart';
+import '../../core/constants/app_interests.dart';
 
 class CreateProfileScreen extends StatefulWidget {
   final String? initialReferralCode;
@@ -53,33 +55,10 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
     {'id': 'serious', 'label': 'Ciddi İlişki 💍', 'desc': 'Uzun vadeli ve samimi bir partnerlik'},
     {'id': 'casual', 'label': 'Eğlence 🥂', 'desc': 'Rahat, keyifli ve sosyal anlar'},
     {'id': 'chat', 'label': 'Sohbet & Kahve ☕', 'desc': 'Yeni insanlarla tanışıp dertleşmek'},
-    {'id': 'unsure', 'label': 'Aşışına Bıraktım 🌿', 'desc': 'Zamanın ne getireceğini görelim'},
+    {'id': 'unsure', 'label': 'Akışına Bıraktım 🌿', 'desc': 'Zamanın ne getireceğini görelim'},
   ];
-  
-  final List<Map<String, dynamic>> _interests = [
-    {'name': 'Seyahat', 'icon': Icons.flight_takeoff_rounded},
-    {'name': 'Müzik', 'icon': Icons.music_note_rounded},
-    {'name': 'Tenis', 'icon': Icons.sports_tennis_rounded},
-    {'name': 'Yemek', 'icon': Icons.restaurant_rounded},
-    {'name': 'Sinema', 'icon': Icons.movie_creation_rounded},
-    {'name': 'Spor', 'icon': Icons.fitness_center_rounded},
-    {'name': 'Fotoğrafçılık', 'icon': Icons.camera_alt_rounded},
-    {'name': 'Yoga', 'icon': Icons.self_improvement_rounded},
-    {'name': 'Kahve', 'icon': Icons.coffee_rounded},
-    {'name': 'Oyun', 'icon': Icons.sports_esports_rounded},
-    {'name': 'Doğa', 'icon': Icons.park_rounded},
-    {'name': 'Teknoloji', 'icon': Icons.laptop_mac_rounded},
-    {'name': 'Dans', 'icon': Icons.nightlife_rounded},
-    {'name': 'Hayvanlar', 'icon': Icons.pets_rounded},
-    {'name': 'Sanat', 'icon': Icons.palette_rounded},
-    {'name': 'Kitap', 'icon': Icons.menu_book_rounded},
-    {'name': 'Yazılım', 'icon': Icons.code_rounded},
-    {'name': 'Kripto', 'icon': Icons.currency_bitcoin_rounded},
-    {'name': 'Futbol', 'icon': Icons.sports_soccer_rounded},
-    {'name': 'Basketbol', 'icon': Icons.sports_basketball_rounded},
-    {'name': 'Podcast', 'icon': Icons.podcasts_rounded},
-    {'name': 'Girişimcilik', 'icon': Icons.rocket_launch_rounded},
-  ];
+
+  final List<Map<String, dynamic>> _interests = AppInterests.items;
 
   @override
   void initState() {
@@ -169,8 +148,8 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
     if (_isTransitioning || _isLoading) return;
 
     if (_currentPage == 0) {
-      if (_nameController.text.trim().isEmpty) {
-        _showSnackBar('Lütfen adınızı giriniz.');
+      if (_nameController.text.trim().length < 2) {
+        _showSnackBar('Lütfen geçerli bir ad giriniz (en az 2 karakter).');
         return;
       }
       if (_getBirthDateFromFields() == null) {
@@ -224,7 +203,9 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
       final userProvider = context.read<UserProvider>();
       List<String> photoUrls = [];
       final List<Future<String>> uploadFutures = [];
-      final uid = Provider.of<UserProvider>(context, listen: false).currentUser?.uid ?? 'anon';
+      final uid = FirebaseAuth.instance.currentUser?.uid ??
+          Provider.of<UserProvider>(context, listen: false).currentUser?.uid ??
+          'anon';
       
       for (int i = 0; i < _profilePhotos.length; i++) {
         if (_photoBytes.containsKey(i)) {
@@ -243,7 +224,7 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
         photoUrls = await Future.wait(uploadFutures);
       }
 
-      await _profileService.createProfile(
+      final refResult = await _profileService.createProfile(
         name: _nameController.text.trim(),
         birthDate: _getBirthDateFromFields() ?? DateTime(2000, 1, 1),
         gender: _selectedGender ?? 'Belirtilmemiş',
@@ -255,13 +236,22 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
         job: _jobController.text.trim(),
         education: _educationController.text.trim(),
         referredByCode: _referralController.text.trim().isNotEmpty
-            ? _referralController.text.trim().toUpperCase()
-            : widget.initialReferralCode,
+            ? _referralController.text.trim()
+            : null,
       );
 
       await _fetchAndSaveLocation();
       await userProvider.loadCurrentUser();
       if (mounted) {
+        if (refResult != null && refResult['message'] != null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(refResult['message'].toString()),
+              backgroundColor: refResult['success'] == true ? AppColors.success : AppColors.error,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
         Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute(
             builder: (context) => MainScaffold(key: MainScaffold.scaffoldKey),
@@ -281,7 +271,7 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
     try {
       final userProvider = context.read<UserProvider>();
       final name = _nameController.text.trim().isNotEmpty ? _nameController.text.trim() : 'Kullanıcı';
-      await _profileService.createProfile(
+      final refResult = await _profileService.createProfile(
         name: name,
         birthDate: _getBirthDateFromFields() ?? DateTime(2000, 1, 1),
         gender: _selectedGender ?? 'Belirtilmemiş',
@@ -293,12 +283,21 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
         job: _jobController.text.trim(),
         education: '',
         referredByCode: _referralController.text.trim().isNotEmpty
-            ? _referralController.text.trim().toUpperCase()
-            : widget.initialReferralCode,
+            ? _referralController.text.trim()
+            : null,
       );
       await _fetchAndSaveLocation();
       await userProvider.loadCurrentUser();
       if (mounted) {
+        if (refResult != null && refResult['message'] != null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(refResult['message'].toString()),
+              backgroundColor: refResult['success'] == true ? AppColors.success : AppColors.error,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
         Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute(
             builder: (context) => MainScaffold(key: MainScaffold.scaffoldKey),
@@ -314,22 +313,30 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
   }
 
   void _showSkipDialog() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
+        backgroundColor: isDark ? const Color(0xFF141416) : Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text('Daha sonra tamamla?', style: GoogleFonts.outfit(fontWeight: FontWeight.w800)),
-        content: Text('Eksiksiz profiller 5 kat daha fazla görünürlük ve eşleşme alır. Yine de geçmek istiyor musun?', style: GoogleFonts.outfit(fontSize: 14)),
+        title: Text(
+          'Daha sonra tamamla?',
+          style: GoogleFonts.outfit(fontWeight: FontWeight.w800, color: isDark ? Colors.white : const Color(0xFF111113)),
+        ),
+        content: Text(
+          'Eksiksiz profiller çok daha fazla eşleşme alır. Yine de geçmek istiyor musun?',
+          style: GoogleFonts.outfit(fontSize: 14, color: isDark ? const Color(0xFFA1A1AA) : const Color(0xFF52525B)),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: Text('Devam Et', style: GoogleFonts.outfit(color: AppColors.primary, fontWeight: FontWeight.w700)),
+            child: Text('Devam Et', style: GoogleFonts.outfit(color: isDark ? Colors.white : const Color(0xFF111113), fontWeight: FontWeight.w700)),
           ),
           ElevatedButton(
             onPressed: () { Navigator.pop(ctx); _submitProfileMinimal(); },
             style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.grey.shade300,
-              foregroundColor: Colors.black87,
+              backgroundColor: isDark ? Colors.white : const Color(0xFF111113),
+              foregroundColor: isDark ? const Color(0xFF111113) : Colors.white,
               elevation: 0,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
@@ -479,29 +486,17 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
     required String message,
     required bool isDark,
   }) {
+    final surface = isDark ? const Color(0xFF18181B) : const Color(0xFFF4F4F5);
+    final border = isDark ? const Color(0xFF27272A) : const Color(0xFFE4E4E7);
+    final iconBg = isDark ? Colors.white : const Color(0xFF111113);
+    final iconFg = isDark ? const Color(0xFF111113) : Colors.white;
     return Container(
       margin: const EdgeInsets.fromLTRB(24, 0, 24, 20),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: isDark
-              ? [const Color(0xFF2A1B3D), const Color(0xFF1E142B)]
-              : [const Color(0xFFFFF0F5), const Color(0xFFF3E8FF)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: AppColors.primary.withValues(alpha: isDark ? 0.4 : 0.25),
-          width: 1.5,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withValues(alpha: isDark ? 0.2 : 0.08),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-          )
-        ],
+        color: surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: border, width: 1),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -509,21 +504,10 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [AppColors.primary, Color(0xFFFF6584)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(14),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.primary.withValues(alpha: 0.3),
-                  blurRadius: 8,
-                  offset: const Offset(0, 3),
-                )
-              ],
+              color: iconBg,
+              borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(icon, color: Colors.white, size: 20),
+            child: Icon(icon, color: iconFg, size: 18),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -535,7 +519,7 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
                   style: GoogleFonts.outfit(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
-                    color: isDark ? Colors.white : const Color(0xFF2A1B3D),
+                    color: isDark ? Colors.white : const Color(0xFF111113),
                   ),
                 ),
                 const SizedBox(height: 3),
@@ -544,7 +528,7 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
                   style: GoogleFonts.outfit(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w400,
-                    color: isDark ? Colors.white.withValues(alpha: 0.85) : Colors.black87,
+                    color: isDark ? const Color(0xFFA1A1AA) : const Color(0xFF52525B),
                     height: 1.35,
                   ),
                 ),

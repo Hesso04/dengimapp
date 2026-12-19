@@ -105,21 +105,24 @@ class EmptyStateWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final fg = isDark ? Colors.white : AppColors.black;
+    final muted = isDark ? AppColors.textSecondaryDark : AppColors.textSecondary;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(40),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 80, color: Colors.white.withValues(alpha: 0.15)),
-            const SizedBox(height: 24),
+            Icon(icon, size: 68, color: muted.withValues(alpha: 0.5)),
+            const SizedBox(height: 20),
             Text(
               title,
               textAlign: TextAlign.center,
-              style: GoogleFonts.plusJakartaSans(
+              style: GoogleFonts.outfit(
                 fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: Colors.white.withValues(alpha: 0.8),
+                fontWeight: FontWeight.w700,
+                color: fg,
               ),
             ),
             if (subtitle != null) ...[
@@ -127,9 +130,9 @@ class EmptyStateWidget extends StatelessWidget {
               Text(
                 subtitle!,
                 textAlign: TextAlign.center,
-                style: GoogleFonts.plusJakartaSans(
+                style: GoogleFonts.outfit(
                   fontSize: 14,
-                  color: Colors.white.withValues(alpha: 0.4),
+                  color: muted,
                 ),
               ),
             ],
@@ -138,16 +141,17 @@ class EmptyStateWidget extends StatelessWidget {
               ElevatedButton(
                 onPressed: onButtonPressed,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.black,
+                  backgroundColor: fg,
+                  foregroundColor: isDark ? AppColors.black : Colors.white,
+                  elevation: 0,
                   padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 14),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(24),
+                    borderRadius: BorderRadius.circular(14),
                   ),
                 ),
                 child: Text(
                   buttonText!,
-                  style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold),
+                  style: GoogleFonts.outfit(fontWeight: FontWeight.w700),
                 ),
               ),
             ],
@@ -171,20 +175,24 @@ class ErrorStateWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final fg = isDark ? Colors.white : AppColors.black;
+    final muted = isDark ? AppColors.textSecondaryDark : AppColors.textSecondary;
+    final border = isDark ? AppColors.borderDark : AppColors.borderLight;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(40),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.error_outline, size: 64, color: Colors.red.withValues(alpha: 0.5)),
+            Icon(Icons.error_outline, size: 56, color: muted),
             const SizedBox(height: 16),
             Text(
               'Bir hata oluştu',
-              style: GoogleFonts.plusJakartaSans(
+              style: GoogleFonts.outfit(
                 fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: Colors.white,
+                fontWeight: FontWeight.w700,
+                color: fg,
               ),
             ),
             if (message != null) ...[
@@ -192,17 +200,17 @@ class ErrorStateWidget extends StatelessWidget {
               Text(
                 message!,
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white.withValues(alpha: 0.5)),
+                style: GoogleFonts.outfit(color: muted, fontSize: 13.5),
               ),
             ],
             if (onRetry != null) ...[
-              const SizedBox(height: 24),
+              const SizedBox(height: 22),
               OutlinedButton.icon(
                 onPressed: onRetry,
-                icon: const Icon(Icons.refresh, color: Colors.white),
-                label: const Text('Tekrar Dene', style: TextStyle(color: Colors.white)),
+                icon: Icon(Icons.refresh, color: fg),
+                label: Text('Tekrar Dene', style: GoogleFonts.outfit(color: fg, fontWeight: FontWeight.w600)),
                 style: OutlinedButton.styleFrom(
-                  side: BorderSide(color: Colors.white.withValues(alpha: 0.3)),
+                  side: BorderSide(color: border),
                   padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
                 ),
               ),

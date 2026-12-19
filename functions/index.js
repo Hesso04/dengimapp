@@ -390,10 +390,13 @@ exports.onSwipeCreated = onDocumentCreated(
           });
         }
       } else {
+        const isSuper = swipeType === "super_like";
         await db.collection("users").doc(targetId).collection("notifications").add({
-          type: "like",
-          title: "Biri seni beğendi 💖",
-          body: "Seni beğenenleri görmek için hemen tıkla!",
+          type: isSuper ? "super_like" : "like",
+          title: isSuper ? "Süper Beğeni Aldın ⭐" : "Biri seni beğendi 💖",
+          body: isSuper
+            ? "Biri seni Süper Beğendi! Beğeniler sekmesinden göz at."
+            : "Seni beğenenleri görmek için hemen tıkla!",
           senderId: userId,
           createdAt: admin.firestore.FieldValue.serverTimestamp(),
           isRead: false,

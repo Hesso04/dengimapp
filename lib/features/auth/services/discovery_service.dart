@@ -72,9 +72,16 @@ class DiscoveryService {
       // Relax server-side: removed isIncognitoMode = false filter because existing 
       // users might miss this field.
       
-      // Gender Filter
-      if (gender != null && gender != 'all' && gender != 'other') {
-        activeQuery = activeQuery.where('gender', isEqualTo: gender == 'male' ? 'Erkek' : 'Kadın');
+      // Gender Filter (case/language normalized client-side so fallback & legacy docs always match)
+      final normalizedGender = (gender == null || gender == 'all' || gender == 'other')
+          ? null
+          : (gender == 'male' || gender.toLowerCase() == 'erkek' ? 'erkek' : 'kadin');
+
+      if (normalizedGender != null) {
+        activeQuery = activeQuery.where(
+          'gender',
+          isEqualTo: normalizedGender == 'erkek' ? 'Erkek' : 'Kadın',
+        );
       }
 
       // Interests Filter (Optimization: Use array-contains-any for server-side filtering)
@@ -84,13 +91,19 @@ class DiscoveryService {
       }
       
       QuerySnapshot snapshot;
+      bool usedFallback = false;
       try {
         snapshot = await activeQuery.limit(limit * 3).get();
+        if (snapshot.docs.isEmpty && normalizedGender != null) {
+          // Eski profiller 'male'/'female' kaydedilmiş olabilir -> client-side filtreleme ile tara
+          snapshot = await _firestore.collection('users').limit(limit * 4).get();
+          usedFallback = true;
+        }
       } catch (e) {
         LogService.w("Query failed, trying fallback: $e");
-        snapshot = await _firestore.collection('users').limit(limit * 3).get();
+        snapshot = await _firestore.collection('users').limit(limit * 4).get();
+        usedFallback = true;
       }
-
 
       final users = snapshot.docs
           .where((doc) => !swipedIds.contains(doc.id))
@@ -117,60 +130,63 @@ class DiscoveryService {
               if (profile.blockedUsers.contains(currentUserProfile.uid)) return false;
             }
 
-            // Relax completion check to allow showing all registered users
-            // if (!profile.isComplete) return false;
-            
-            if (profile.name.isEmpty) return false;
-            
-            if (profile.name.toLowerCase().contains('test') || 
-                profile.email.toLowerCase().contains('test')) {
-              return false;
+            if (profile.name.trim().isEmpty) return false;
+
+            // Fallback durumunda gender ve interests filtrelerini client-side uygula
+            if (usedFallback && normalizedGender != null) {
+              final pg = profile.gender.trim().toLowerCase();
+              final profileNorm = (pg == 'erkek' || pg == 'male')
+                  ? 'erkek'
+                  : ((pg == 'kadın' || pg == 'kadin' || pg == 'female') ? 'kadin' : '');
+              if (profileNorm != normalizedGender) return false;
             }
-            // Age filter - only if we have enough results
-            if (snapshot.docs.length > 5) {
-              if (minAge != null && profile.age < minAge) return false;
-              if (maxAge != null && profile.age > maxAge) return false;
+            if (usedFallback && interests != null && interests.isNotEmpty) {
+              final wanted = interests.map((e) => e.toLowerCase()).toSet();
+              final hasMatch = profile.interests.any((i) => wanted.contains(i.toLowerCase()));
+              if (!hasMatch) return false;
             }
 
-            // === ADVANCED FILTERS (Client-side) ===
+            // Yaş filtresi HER ZAMAN uygulanır
+            if (minAge != null && profile.age < minAge) return false;
+            if (maxAge != null && profile.age > maxAge) return false;
 
-            // Distance filter
-            if (maxDistance != null && currentUserProfile != null &&
-                currentUserProfile.latitude != null && currentUserProfile.longitude != null) {
-              if (profile.latitude != null && profile.longitude != null) {
-                final distanceKm = _calculateDistanceKm(
-                  currentUserProfile.latitude!, currentUserProfile.longitude!,
-                  profile.latitude!, profile.longitude!,
-                );
-                if (distanceKm > maxDistance) return false;
-              }
-              // Eğer profilde konum yoksa ve mesafe filtresi varsa, gösterme
-              // (ancak az kullanıcı varsa yine de göster)
-              else if (snapshot.docs.length > 10) {
-                return false;
-              }
+            // Distance filter: yalnızca iki kullanıcının da geçerli GPS konumu varsa uygula
+            if (maxDistance != null &&
+                currentUserProfile != null &&
+                currentUserProfile.latitude != null &&
+                currentUserProfile.longitude != null &&
+                profile.latitude != null &&
+                profile.longitude != null) {
+              final distanceKm = _calculateDistanceKm(
+                currentUserProfile.latitude!,
+                currentUserProfile.longitude!,
+                profile.latitude!,
+                profile.longitude!,
+              );
+              if (distanceKm > maxDistance) return false;
             }
 
             // Verified-only filter
             if (verifiedOnly && profile.isVerified != true) return false;
 
-            // Photo filter
-            if (hasPhotoOnly) {
-              if (profile.imageUrl.isEmpty) {
-                return false;
-              }
+            // Photo filter (gerçek photoUrls kontrolü; fallback avatar URL'sini sayma)
+            if (hasPhotoOnly && (profile.photoUrls == null || profile.photoUrls!.isEmpty)) {
+              return false;
             }
 
-            // Online-only filter (active in last 15 minutes)
+            // Online-only filter (Hayalet Modu gizlenir)
             if (onlineOnly) {
+              if (profile.isGhostMode) return false;
               final minutesSinceActive = DateTime.now().difference(profile.lastActive).inMinutes;
-              if (minutesSinceActive > 15) return false;
+              if (!profile.isOnline && minutesSinceActive > 15) return false;
             }
 
-            // Relationship goal filter
+            // Relationship goal filter (boş/null profiller de hariç tutulur)
             if (relationshipGoal != null && relationshipGoal != 'all' && relationshipGoal.isNotEmpty) {
-              if (profile.relationshipGoal != null && profile.relationshipGoal!.isNotEmpty) {
-                if (profile.relationshipGoal != relationshipGoal) return false;
+              if (profile.relationshipGoal == null ||
+                  profile.relationshipGoal!.isEmpty ||
+                  profile.relationshipGoal != relationshipGoal) {
+                return false;
               }
             }
 
@@ -259,14 +275,29 @@ class DiscoveryService {
       bool isMatch = targetSwipeDoc.exists &&
           (targetSwipeDoc.data()?['type'] == 'like' || targetSwipeDoc.data()?['type'] == 'super_like');
 
+      // Fetch sender profile info once for match / super_like notification
+      String myName = 'Biri';
+      String myAvatar = '';
+      try {
+        final myDoc = await _firestore.collection('users').doc(user.uid).get();
+        if (myDoc.exists && myDoc.data() != null) {
+          final mData = myDoc.data()!;
+          myName = (mData['name'] ?? mData['fullName'] ?? 'Biri').toString();
+          final photos = mData['photoUrls'];
+          if (photos is List && photos.isNotEmpty && photos.first != null) {
+            myAvatar = photos.first.toString();
+          } else if (mData['imageUrl'] != null) {
+            myAvatar = mData['imageUrl'].toString();
+          }
+        }
+      } catch (_) {}
+
       if (isMatch) {
         LogService.i("MUTUAL MATCH DETECTED between ${user.uid} and $targetUserId!");
 
-        // Determine deterministic match ID
         final ids = [user.uid, targetUserId]..sort();
         final matchId = "${ids[0]}_${ids[1]}";
 
-        // Create match entry in 'matches' collection
         await _firestore.collection('matches').doc(matchId).set({
           'id': matchId,
           'userIds': ids,
@@ -274,40 +305,67 @@ class DiscoveryService {
           'createdAt': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
 
-        // Delete likes documents in both users' collections to clear Likes list
         await _firestore
             .collection('users')
             .doc(user.uid)
             .collection('likes')
             .doc(targetUserId)
-            .delete().catchError((_) {});
+            .delete()
+            .catchError((_) {});
 
         await _firestore
             .collection('users')
             .doc(targetUserId)
             .collection('likes')
             .doc(user.uid)
-            .delete().catchError((_) {});
+            .delete()
+            .catchError((_) {});
 
-        // Send Push Notification to Target User
-        final myDoc = await _firestore.collection('users').doc(user.uid).get();
-        final myName = myDoc.data()?['name'] ?? 'Biri';
-
+        // Match notification (Firestore doc drives both in-app notification & FCM trigger)
         try {
-          await NotificationService().sendPushNotification(
-            targetUid: targetUserId,
-            title: "YENİ EŞLEŞME! 🎉",
-            body: "$myName ile karşılıklı eşleştiniz! Hemen sohbet etmeye başlayın.",
-            data: {
-              'type': 'match',
-              'clickAction': 'FLUTTER_NOTIFICATION_CLICK',
-            },
-          );
+          await _firestore
+              .collection('users')
+              .doc(targetUserId)
+              .collection('notifications')
+              .add({
+            'type': 'match',
+            'title': 'Yeni Eşleşme!',
+            'body': '$myName ile eşleştin! Hemen sohbet başlat.',
+            'senderId': user.uid,
+            'senderName': myName,
+            'senderAvatar': myAvatar,
+            'isRead': false,
+            'isNotified': false,
+            'createdAt': FieldValue.serverTimestamp(),
+          });
         } catch (e) {
-          LogService.e("Failed to send match push notification", e);
+          LogService.e("Failed to write match notification", e);
         }
 
-        return true; // Match happened!
+        return true;
+      }
+
+      // Süper Beğeni bildirimi (eşleşme olmasa da karşı tarafa gönderilir)
+      if (swipeType == 'super_like') {
+        try {
+          await _firestore
+              .collection('users')
+              .doc(targetUserId)
+              .collection('notifications')
+              .add({
+            'type': 'super_like',
+            'title': 'Süper Beğeni Aldın',
+            'body': '$myName seni Süper Beğendi! Beğeniler sekmesinden göz at.',
+            'senderId': user.uid,
+            'senderName': myName,
+            'senderAvatar': myAvatar,
+            'isRead': false,
+            'isNotified': false,
+            'createdAt': FieldValue.serverTimestamp(),
+          });
+        } catch (e) {
+          LogService.e("Failed to write super_like notification", e);
+        }
       }
 
       return false;
@@ -411,18 +469,22 @@ class DiscoveryService {
     return 0;
   }
 
-  Future<void> activateBoost() async {
+  Future<bool> activateBoost() async {
     final user = _currentUser;
-    if (user == null) return;
+    if (user == null) return false;
 
-    // Boost duration: 30 minutes
-    final boostUntil = DateTime.now().add(const Duration(minutes: 30));
-    
-    await _firestore.collection('users').doc(user.uid).update({
-      'boostUntil': Timestamp.fromDate(boostUntil),
-    });
-    
-    LogService.i("Boost activated for ${user.uid} until $boostUntil");
+    try {
+      // Boost duration: 30 minutes
+      final boostUntil = DateTime.now().add(const Duration(minutes: 30));
+      await _firestore.collection('users').doc(user.uid).update({
+        'boostUntil': Timestamp.fromDate(boostUntil),
+      });
+      LogService.i("Boost activated for ${user.uid} until $boostUntil");
+      return true;
+    } catch (e) {
+      LogService.e("activateBoost failed", e);
+      return false;
+    }
   }
 
   Future<void> sendNotification(String targetUid, {required String type, required String title, required String body}) async {
@@ -619,8 +681,26 @@ class DiscoveryService {
     if (user == null) return false;
 
     try {
-      final matched = await swipeUser(targetUserId, swipeType: 'like');
-      
+      final likeDoc = await _firestore
+          .collection('users')
+          .doc(user.uid)
+          .collection('likes')
+          .doc(targetUserId)
+          .get();
+
+      bool matched = await swipeUser(targetUserId, swipeType: 'like');
+
+      if (!matched && likeDoc.exists) {
+        final ids = [user.uid, targetUserId]..sort();
+        final matchId = '${ids[0]}_${ids[1]}';
+        await _firestore.collection('matches').doc(matchId).set({
+          'userIds': ids,
+          'timestamp': FieldValue.serverTimestamp(),
+          'seenBy': [user.uid],
+        }, SetOptions(merge: true));
+        matched = true;
+      }
+
       // Beğeniyi kabul ettiğimiz için kendi likes koleksiyonumuzdan bu kartı siliyoruz
       await _firestore
           .collection('users')
@@ -729,6 +809,176 @@ class DiscoveryService {
       LogService.d("Tracked visit from $myUid to $targetUserId");
     } catch (e) {
       LogService.e("Track visit error", e);
+    }
+  }
+
+  // Search cache (2 dk TTL) — bileşik index gerektirmeden hızlı hibrit arama
+  List<UserProfile> _cachedSearchPool = [];
+  DateTime? _searchPoolCachedAt;
+  static const Duration _searchCacheTtl = Duration(minutes: 2);
+
+  String _foldTurkish(String input) {
+    return input
+        .replaceAll('İ', 'i')
+        .replaceAll('I', 'i')
+        .replaceAll('ı', 'i')
+        .replaceAll('Ğ', 'g')
+        .replaceAll('ğ', 'g')
+        .replaceAll('Ü', 'u')
+        .replaceAll('ü', 'u')
+        .replaceAll('Ş', 's')
+        .replaceAll('ş', 's')
+        .replaceAll('Ö', 'o')
+        .replaceAll('ö', 'o')
+        .replaceAll('Ç', 'c')
+        .replaceAll('ç', 'c')
+        .toLowerCase()
+        .trim();
+  }
+
+  /// Keşfet için hibrit profil arama (bileşik index gerektirmez).
+  /// - Prefix sorgusu: `searchName >= q && searchName <= q + \uf8ff` (limit 30)
+  /// - 2 dk önbellekli son 120 aktif kullanıcı üzerinde Türkçe karakter duyarsız
+  ///   `contains` araması (`name`, `searchName`, `job`, `city`).
+  Future<List<UserProfile>> searchUsers(String rawQuery, {int limit = 25}) async {
+    final user = _currentUser;
+    if (user == null) return [];
+
+    final query = _foldTurkish(rawQuery);
+    if (query.length < 2) return [];
+
+    try {
+      // Karşılıklı engelleri topla
+      final Set<String> excludedIds = {user.uid};
+      try {
+        final myDoc = await _firestore.collection('users').doc(user.uid).get();
+        if (myDoc.exists) {
+          excludedIds.addAll(List<String>.from(myDoc.data()?['blockedUsers'] ?? []));
+        }
+      } catch (e) {
+        LogService.w('searchUsers: failed to load own blockedUsers: $e');
+      }
+      try {
+        final blockedBySnap = await _firestore
+            .collection('blocks')
+            .where('blockedId', isEqualTo: user.uid)
+            .get();
+        for (final doc in blockedBySnap.docs) {
+          final blockerId = doc.data()['blockerId'];
+          if (blockerId != null) excludedIds.add(blockerId.toString());
+        }
+      } catch (e) {
+        LogService.w('searchUsers: failed to load blockedBy: $e');
+      }
+
+      final Map<String, UserProfile> byId = {};
+      final Set<String> prefixIds = {};
+
+      // 1) Prefix Firestore query (single-field index)
+      final rawLower = rawQuery.trim().toLowerCase();
+      for (final prefix in {query, rawLower}) {
+        if (prefix.isEmpty) continue;
+        try {
+          final prefixSnap = await _firestore
+              .collection('users')
+              .where('searchName', isGreaterThanOrEqualTo: prefix)
+              .where('searchName', isLessThanOrEqualTo: '$prefix\uf8ff')
+              .limit(30)
+              .get();
+          for (final doc in prefixSnap.docs) {
+            final data = doc.data();
+            if (data['isDeleted'] == true) continue;
+            try {
+              final profile = UserProfile.fromMap(data);
+              byId[profile.uid] = profile;
+              prefixIds.add(profile.uid);
+            } catch (_) {}
+          }
+        } catch (e) {
+          LogService.w('searchUsers prefix query failed for "$prefix": $e');
+        }
+      }
+
+      // 2) Cached recent pool (120 users, 2 dk TTL) for Turkish-folded contains()
+      final now = DateTime.now();
+      final cacheExpired = _searchPoolCachedAt == null ||
+          now.difference(_searchPoolCachedAt!) > _searchCacheTtl ||
+          _cachedSearchPool.isEmpty;
+      if (cacheExpired) {
+        try {
+          final poolSnap = await _firestore
+              .collection('users')
+              .orderBy('lastActive', descending: true)
+              .limit(120)
+              .get();
+          final parsed = <UserProfile>[];
+          for (final doc in poolSnap.docs) {
+            final data = doc.data();
+            if (data['isDeleted'] == true) continue;
+            try {
+              parsed.add(UserProfile.fromMap(data));
+            } catch (_) {}
+          }
+          _cachedSearchPool = parsed;
+          _searchPoolCachedAt = now;
+        } catch (e) {
+          LogService.w('searchUsers pool fetch failed, trying unordered fallback: $e');
+          try {
+            final fallbackSnap = await _firestore.collection('users').limit(120).get();
+            final parsed = <UserProfile>[];
+            for (final doc in fallbackSnap.docs) {
+              final data = doc.data();
+              if (data['isDeleted'] == true) continue;
+              try {
+                parsed.add(UserProfile.fromMap(data));
+              } catch (_) {}
+            }
+            _cachedSearchPool = parsed;
+            _searchPoolCachedAt = now;
+          } catch (_) {}
+        }
+      }
+
+      for (final profile in _cachedSearchPool) {
+        if (byId.containsKey(profile.uid)) continue;
+        final nameFold = _foldTurkish(profile.name);
+        final jobFold = _foldTurkish(profile.job ?? '');
+        final cityFold = _foldTurkish(profile.city ?? '');
+        if (nameFold.contains(query) ||
+            jobFold.contains(query) ||
+            cityFold.contains(query)) {
+          byId[profile.uid] = profile;
+          if (nameFold.startsWith(query)) {
+            prefixIds.add(profile.uid);
+          }
+        }
+      }
+
+      final filtered = byId.values.where((p) {
+        if (excludedIds.contains(p.uid)) return false;
+        if (p.blockedUsers.contains(user.uid)) return false;
+        if (p.isFrozen || p.isIncognitoMode) return false;
+        if (p.name.trim().isEmpty) return false;
+        final nameFold = _foldTurkish(p.name);
+        final jobFold = _foldTurkish(p.job ?? '');
+        final cityFold = _foldTurkish(p.city ?? '');
+        return prefixIds.contains(p.uid) ||
+            nameFold.contains(query) ||
+            jobFold.contains(query) ||
+            cityFold.contains(query);
+      }).toList();
+
+      filtered.sort((a, b) {
+        final aPrefix = prefixIds.contains(a.uid) || _foldTurkish(a.name).startsWith(query);
+        final bPrefix = prefixIds.contains(b.uid) || _foldTurkish(b.name).startsWith(query);
+        if (aPrefix != bPrefix) return aPrefix ? -1 : 1;
+        return b.lastActive.compareTo(a.lastActive);
+      });
+
+      return filtered.take(limit).toList();
+    } catch (e) {
+      LogService.e('searchUsers error', e);
+      return [];
     }
   }
 

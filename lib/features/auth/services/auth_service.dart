@@ -91,14 +91,36 @@ class AuthService {
     try {
       final user = _auth.currentUser;
       if (user == null) return;
+      final uid = user.uid;
 
-      final functions = FirebaseFunctions.instanceFor(region: 'europe-west1');
-      await functions.httpsCallable('deleteOwnAccount').call();
+      try {
+        final functions = FirebaseFunctions.instanceFor(region: 'europe-west1');
+        await functions.httpsCallable('deleteOwnAccount').call();
+        LogService.i("User account deleted completely via Cloud Function.");
+      } catch (e) {
+        LogService.w("deleteOwnAccount callable unavailable, running fallback: $e");
+        try {
+          await _firestore.collection('deletion_requests').doc(uid).set({
+            'userId': uid,
+            'userEmail': user.email ?? '',
+            'displayName': user.displayName ?? '',
+            'requestedAt': FieldValue.serverTimestamp(),
+            'status': 'pending',
+          });
+          await _firestore.collection('users').doc(uid).delete();
+        } catch (fe) {
+          LogService.w("Fallback Firestore user delete warning: $fe");
+        }
+        try {
+          await user.delete();
+        } catch (ae) {
+          LogService.w("Fallback user.delete() warning: $ae");
+        }
+      }
 
       await PinLockService().removePin();
       await _googleSignIn.signOut();
       await _auth.signOut();
-      LogService.i("User account deleted completely via Cloud Function.");
     } catch (e) {
       LogService.e("Delete account error", e);
       rethrow;

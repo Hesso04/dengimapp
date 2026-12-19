@@ -6,6 +6,8 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:just_audio/just_audio.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/extensions/string_extensions.dart';
+import '../../../core/widgets/tactile_scale.dart';
+import '../../../core/widgets/tier_badge.dart';
 import '../models/chat_models.dart';
 
 
@@ -30,13 +32,14 @@ class ChatListItem extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
     final nameColor = theme.colorScheme.onSurface;
     final subColor = isDark
-        ? Colors.white.withValues(alpha: 0.40)
+        ? AppColors.textSecondaryDark
         : AppColors.textSecondary;
     final timeColor = isDark
-        ? Colors.white.withValues(alpha: 0.35)
+        ? AppColors.textSecondaryDark
         : AppColors.textSecondary;
 
-    return GestureDetector(
+    return TactileScale(
+      scaleFactor: 0.985,
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 0),
@@ -76,14 +79,36 @@ class ChatListItem extends StatelessWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        chat.userName.isEmpty ? 'Kullanıcı' : chat.userName.toTitleCase(),
-                        style: GoogleFonts.outfit(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: nameColor,
+                      Expanded(
+                        child: Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                chat.userName.isEmpty ? 'Kullanıcı' : chat.userName.toTitleCase(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.outfit(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                  color: nameColor,
+                                ),
+                              ),
+                            ),
+                            if (TierBadge.hasBadge(
+                              tier: chat.otherUserTier,
+                              isPremium: chat.otherUserIsPremium,
+                            )) ...[
+                              const SizedBox(width: 6),
+                              TierBadge(
+                                tier: chat.otherUserTier,
+                                isPremium: chat.otherUserIsPremium,
+                                size: TierBadgeSize.micro,
+                              ),
+                            ],
+                          ],
                         ),
                       ),
+                      const SizedBox(width: 8),
                       Text(
                         _formatTime(chat.lastMessageTime),
                         style: GoogleFonts.outfit(
@@ -113,18 +138,17 @@ class ChatListItem extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      if (chat.unreadCount > 0)
+                  if (chat.unreadCount > 0)
                         Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                           decoration: BoxDecoration(
-                            color: AppColors.primary,
+                            color: isDark ? Colors.white : AppColors.black,
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Text(
                             '${chat.unreadCount}',
                             style: GoogleFonts.outfit(
-                              color: Colors.white,
+                              color: isDark ? AppColors.black : Colors.white,
                               fontSize: 10,
                               fontWeight: FontWeight.w700,
                             ),
@@ -363,7 +387,7 @@ class _ChatBubbleState extends State<ChatBubble> {
                 ),
                 padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
                 decoration: BoxDecoration(
-                  color: isMe ? AppColors.primary : otherBubbleBg,
+                  color: isMe ? (isDark ? const Color(0xFF27272A) : AppColors.black) : otherBubbleBg,
                   borderRadius: BorderRadius.only(
                     topLeft: isMe ? const Radius.circular(20) : const Radius.circular(4),
                     topRight: isMe ? const Radius.circular(4) : const Radius.circular(20),
@@ -669,13 +693,13 @@ class _ChatBubbleState extends State<ChatBubble> {
     
     if (isRead) {
       icon = Icons.done_all_rounded; // ✓✓
-      return Icon(icon, size: 14, color: Colors.blueAccent);
+      return Icon(icon, size: 14, color: Colors.white);
     } else if (isDelivered) {
       icon = Icons.done_all_rounded; // ✓✓
-      color = isMe ? Colors.white70 : Colors.black38;
+      color = isMe ? Colors.white60 : Colors.black38;
     } else {
       icon = Icons.done_rounded; // ✓
-      color = isMe ? Colors.white70 : Colors.black38; 
+      color = isMe ? Colors.white60 : Colors.black38;
     }
     
     return Icon(icon, size: 14, color: color);

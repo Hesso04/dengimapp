@@ -85,8 +85,41 @@ class AdService {
     }
 
     if (_rewardedAd == null) {
-      _loadRewardedAd();
-      onAdUnavailable?.call();
+      if (kIsWeb) {
+        onAdUnavailable?.call();
+        return;
+      }
+      RewardedAd.load(
+        adUnitId: messageCreditRewardedAdUnitId,
+        request: const AdRequest(),
+        rewardedAdLoadCallback: RewardedAdLoadCallback(
+          onAdLoaded: (ad) {
+            bool earned = false;
+            ad.fullScreenContentCallback = FullScreenContentCallback(
+              onAdDismissedFullScreenContent: (ad) {
+                ad.dispose();
+                _loadRewardedAd();
+                if (!earned) onAdUnavailable?.call();
+              },
+              onAdFailedToShowFullScreenContent: (ad, error) {
+                ad.dispose();
+                _loadRewardedAd();
+                onAdUnavailable?.call();
+              },
+            );
+            ad.show(
+              onUserEarnedReward: (ad, reward) {
+                earned = true;
+                onReward(reward.amount.toInt() > 0 ? reward.amount.toInt() : 5);
+              },
+            );
+          },
+          onAdFailedToLoad: (error) {
+            LogService.w("On-demand rewarded ad load failed: ${error.message}");
+            onAdUnavailable?.call();
+          },
+        ),
+      );
       return;
     }
 

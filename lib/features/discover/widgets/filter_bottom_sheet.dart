@@ -93,10 +93,12 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
   @override
   void initState() {
     super.initState();
+    final safeMin = widget.initialSettings.ageRange.start.clamp(18.0, 80.0);
+    final safeMax = widget.initialSettings.ageRange.end.clamp(safeMin, 80.0);
     _settings = FilterSettings(
-      ageRange: widget.initialSettings.ageRange,
+      ageRange: RangeValues(safeMin, safeMax),
       gender: widget.initialSettings.gender,
-      distance: widget.initialSettings.distance,
+      distance: widget.initialSettings.distance.clamp(1.0, 500.0),
       location: widget.initialSettings.location,
       interests: List.from(widget.initialSettings.interests),
       verifiedOnly: widget.initialSettings.verifiedOnly,
@@ -371,9 +373,12 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
         ),
       ),
       child: RangeSlider(
-        values: _settings.ageRange,
+        values: RangeValues(
+          _settings.ageRange.start.clamp(18.0, 80.0),
+          _settings.ageRange.end.clamp(_settings.ageRange.start.clamp(18.0, 80.0), 80.0),
+        ),
         min: 18,
-        max: 99,
+        max: 80,
         onChanged: (val) => setState(() => _settings.ageRange = val),
       ),
     );
@@ -393,9 +398,9 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
         ),
       ),
       child: Slider(
-        value: _settings.distance,
+        value: _settings.distance.clamp(1.0, 500.0),
         min: 1,
-        max: 100,
+        max: 500,
         onChanged: (val) => setState(() => _settings.distance = val),
       ),
     );

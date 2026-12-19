@@ -3,7 +3,9 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../auth/login_screen.dart';
+import '../../main.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
@@ -20,21 +22,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     OnboardingData(
       title: "Yüzeyselliğe Veda",
       description: "Sadece fotoğraflara bakarak karar vermekten sıkılmadın mı? Karakterin ön planda.",
-      color: AppColors.secondary, // Neo Pink
+      color: const Color(0xFFF7F7F8),
       icon: Icons.sentiment_very_satisfied_rounded,
     ),
     OnboardingData(
       title: "Uyumunu Keşfet",
-      description: "Burç uyumları ve ortak zevklere dayalı eşleşme sistemiyle kimyanı bul.",
-      color: AppColors.primary, // Neo Yellow
+      description: "Ortak ilgi alanlarına ve hedeflere dayalı eşleşme sistemiyle kimyanı bul.",
+      color: const Color(0xFFFFFFFF),
       icon: Icons.auto_awesome_rounded,
     ),
     OnboardingData(
-      title: "Canlı Topluluk",
-      description: "Canlı odalara katıl, sesli sohbet et ve seninle aynı vibe'a sahip insanlarla tanış.",
-      color: AppColors.blue, // Neo Blue
-      icon: Icons.radio_rounded,
-    )
+      title: "Güvenli İletişim",
+      description: "Sade ve göz yormayan arayüzle seninle aynı frekanstaki insanlarla tanış.",
+      color: const Color(0xFFF1F1F3),
+      icon: Icons.chat_bubble_outline_rounded,
+    ),
   ];
 
   Future<void> _completeOnboarding() async {
@@ -42,9 +44,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     await prefs.setBool('isFirstTime', false);
 
     if (mounted) {
+      final hasSession = FirebaseAuth.instance.currentUser != null;
       Navigator.of(context).pushReplacement(
         PageRouteBuilder(
-          pageBuilder: (context, animation, secondaryAnimation) => const LoginScreen(),
+          pageBuilder: (context, animation, secondaryAnimation) =>
+              hasSession ? const SplashScreen() : const LoginScreen(),
           transitionsBuilder: (context, animation, secondaryAnimation, child) {
             return FadeTransition(opacity: animation, child: child);
           },

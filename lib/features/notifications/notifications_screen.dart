@@ -7,6 +7,8 @@ import '../../core/theme/app_colors.dart';
 import '../chats/screens/chat_detail_screen.dart';
 import '../main/main_scaffold.dart';
 import '../discover/user_profile_detail_screen.dart';
+import '../ads/screens/watch_and_earn_screen.dart';
+import '../../main.dart';
 
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
@@ -261,13 +263,16 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   margin: const EdgeInsets.symmetric(vertical: 4),
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                   decoration: BoxDecoration(
-                    color: cardBg,
+                    color: isRead
+                        ? cardBg
+                        : (isDark ? const Color(0xFF1C1C20) : const Color(0xFFF4F4F5)),
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(
-                      color: isDark ? Colors.white10 : Colors.black,
-                      width: isRead ? AppColors.neoBorderWidthPixels : AppColors.neoBorderWidthSmallPixels,
+                      color: isRead
+                          ? borderColor
+                          : (isDark ? Colors.white38 : AppColors.black),
+                      width: isRead ? 0.8 : 1.3,
                     ),
-                    boxShadow: (isRead || isDark) ? [] : [AppColors.neoShadowSmall],
                   ),
                   child: InkWell(
                     onTap: () {
@@ -282,7 +287,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                           width: 48,
                           height: 48,
                           decoration: BoxDecoration(
-                            color: _getIconBgColor(type),
+                            color: _getIconBgColor(type, isDark),
                             shape: BoxShape.circle,
                             border: Border.all(color: borderColor, width: 1.0),
                           ),
@@ -319,9 +324,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                     Text(
                                       _formatTime(timestamp.toDate()),
                                       style: GoogleFonts.outfit(
-                                        fontSize: 10,
-                                        color: isDark ? Colors.white38 : Colors.black.withValues(alpha: 0.4),
-                                        fontWeight: FontWeight.w700,
+                                        fontSize: 11,
+                                        color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondary,
+                                        fontWeight: FontWeight.w500,
                                       ),
                                     ),
                                     if (type == 'announcement') ...[
@@ -358,26 +363,51 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 
 
-  Color _getIconBgColor(String? type) {
+  Color _getIconBgColor(String? type, bool isDark) {
+    final surface = isDark ? AppColors.surfaceDark : AppColors.surfaceLight;
+    final solid = isDark ? Colors.white : AppColors.black;
     switch (type) {
-      case 'announcement': return AppColors.primary;
-      case 'match': return AppColors.primary;
-      case 'like': return const Color(0xFFFF6B8A);
-      case 'message': return const Color(0xFF22C55E);
-      case 'story_like': return const Color(0xFFEF4444);
-      default: return Colors.black.withValues(alpha: 0.08);
+      case 'super_like':
+        return solid;
+      case 'match':
+        return solid;
+      case 'referral':
+        return solid;
+      case 'announcement':
+        return surface;
+      case 'like':
+      case 'story_like':
+        return surface;
+      case 'message':
+      case 'chat':
+        return surface;
+      default:
+        return surface;
     }
   }
 
   Icon _getIconForType(String? type, bool isDark) {
-    double size = 22;
+    const double size = 21;
+    final onSolid = isDark ? AppColors.black : Colors.white;
+    final onSurface = isDark ? Colors.white : AppColors.black;
     switch (type) {
-      case 'announcement': return Icon(Icons.campaign_rounded, color: isDark ? Colors.white : Colors.black, size: size);
-      case 'match': return Icon(Icons.favorite, color: isDark ? Colors.white : Colors.black, size: size);
-      case 'like': return Icon(Icons.thumb_up, color: Colors.white, size: size);
-      case 'story_like': return Icon(Icons.favorite_border, color: Colors.white, size: size);
-      case 'message': return Icon(Icons.message, color: Colors.white, size: size);
-      default: return Icon(Icons.notifications, color: isDark ? Colors.white : Colors.black, size: size);
+      case 'super_like':
+        return Icon(Icons.star_rounded, color: onSolid, size: size);
+      case 'match':
+        return Icon(Icons.favorite_rounded, color: onSolid, size: size);
+      case 'referral':
+        return Icon(Icons.card_giftcard_rounded, color: onSolid, size: size);
+      case 'announcement':
+        return Icon(Icons.campaign_rounded, color: onSurface, size: size);
+      case 'like':
+        return Icon(Icons.favorite_border_rounded, color: onSurface, size: size);
+      case 'story_like':
+        return Icon(Icons.favorite_border_rounded, color: onSurface, size: size);
+      case 'message':
+      case 'chat':
+        return Icon(Icons.chat_bubble_outline_rounded, color: onSurface, size: 19);
+      default:
+        return Icon(Icons.notifications_none_rounded, color: onSurface, size: size);
     }
   }
 
@@ -389,6 +419,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
     switch (type) {
       case 'announcement':
+        break;
+
+      case 'referral':
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const WatchAndEarnScreen()),
+        );
         break;
 
       case 'message':
@@ -409,7 +446,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           );
         } else if (type == 'match') {
           Navigator.pop(context);
-          MainScaffold.navigateToTabByName(context, 'likes');
+          final rootCtx = navigatorKey.currentContext;
+          if (rootCtx != null) {
+            MainScaffold.navigateToTabByName(rootCtx, 'likes');
+          }
         } else if (senderId != null && senderId != 'admin') {
           Navigator.push(
             context,
@@ -419,8 +459,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         break;
 
       case 'like':
+      case 'super_like':
         Navigator.pop(context);
-        MainScaffold.navigateToTabByName(context, 'likes');
+        final rootCtx = navigatorKey.currentContext;
+        if (rootCtx != null) {
+          MainScaffold.navigateToTabByName(rootCtx, 'likes');
+        }
         break;
 
       case 'story_like':
@@ -448,26 +492,56 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           .collection('users')
           .doc(uid)
           .collection('notifications')
-          .where('isRead', isEqualTo: false)
           .get();
 
-      final batch = FirebaseFirestore.instance.batch();
-      for (final doc in snapshot.docs) {
-        batch.update(doc.reference, {'isRead': true});
+      final unreadDocs = snapshot.docs.where((doc) {
+        final d = doc.data();
+        return d['isRead'] != true || d['read'] == false;
+      }).toList();
+
+      if (unreadDocs.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Tüm bildirimler zaten okunmuş.'),
+              duration: Duration(seconds: 2),
+            ),
+          );
+        }
+        return;
       }
-      await batch.commit();
+
+      WriteBatch batch = FirebaseFirestore.instance.batch();
+      int ops = 0;
+      for (final doc in unreadDocs) {
+        batch.update(doc.reference, {'isRead': true, 'read': true});
+        ops++;
+        if (ops >= 400) {
+          await batch.commit();
+          batch = FirebaseFirestore.instance.batch();
+          ops = 0;
+        }
+      }
+      if (ops > 0) await batch.commit();
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('${snapshot.docs.length} BİLDİRİM OKUNDU OLARAK İŞARETLENDİ', style: GoogleFonts.outfit(fontWeight: FontWeight.w900, color: Colors.white)),
-            backgroundColor: Colors.black,
+            content: Text('${unreadDocs.length} bildirim okundu olarak işaretlendi.'),
             duration: const Duration(seconds: 2),
           ),
         );
       }
     } catch (e) {
       debugPrint('Mark all read error: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Bildirimler güncellenemedi. Lütfen tekrar deneyin.'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
     }
   }
 
