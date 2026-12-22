@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { ResourceService, DEFAULT_RESOURCES, type AppResources } from '@/services/resourceService';
 import { NewYearEffects, getUpcomingNewYear } from '@/components/web/NewYearEffects';
+import { InteractivePhoneDemo } from '@/components/web/InteractivePhoneDemo';
 
 export default function LandingPage() {
     const [lang, setLang] = useState<'tr' | 'en'>('tr');
@@ -359,7 +360,7 @@ export default function LandingPage() {
                 <div className="px-5 sm:px-6 h-16 max-w-6xl mx-auto flex items-center justify-between gap-4">
                     <Link href="/" className="flex items-center gap-2.5 shrink-0">
                         <div className="w-8 h-8 relative rounded-lg overflow-hidden border border-white/15 bg-zinc-900 flex items-center justify-center">
-                            <Image src="/logo.png" alt="Dengim" width={32} height={32} className="object-cover" />
+                            <Image src="/logo.png" alt="Dengim" width={32} height={32} priority className="object-cover" />
                         </div>
                         <span className="text-base font-extrabold tracking-[0.14em] text-white">DENGİM</span>
                     </Link>
@@ -550,143 +551,13 @@ export default function LandingPage() {
                         <p className="text-xs text-zinc-500 font-medium">{t.heroFootnote}</p>
                     </div>
 
-                    {/* Right Phone Mockup — faithful to Dengim v1.3.7 */}
+                    {/* Right Interactive Phone Demo Simulator */}
                     <div className="lg:col-span-5 flex justify-center lg:justify-end">
-                        <div className="relative w-[290px] sm:w-[312px]">
-                            <div className="absolute -inset-6 rounded-[3.5rem] bg-white/[0.03] blur-2xl pointer-events-none" />
-                            <div className="relative rounded-[2.8rem] bg-[#141417] border border-white/15 p-2 shadow-[0_32px_90px_rgba(0,0,0,0.75)]">
-                                <div className="rounded-[2.3rem] bg-[#0B0B0D] overflow-hidden border border-white/[0.06] flex flex-col">
-                                    {/* Status notch */}
-                                    <div className="pt-2.5 pb-1 flex justify-center">
-                                        <div className="w-20 h-4 rounded-full bg-zinc-900 border border-white/[0.06]" />
-                                    </div>
-
-                                    {/* App Header */}
-                                    <div className="px-3.5 py-2.5 flex items-center justify-between border-b border-white/[0.06]">
-                                        <div className="flex items-center gap-1.5">
-                                            <div className="w-7 h-7 rounded-full bg-zinc-800 border border-white/10 flex items-center justify-center text-[10px] font-bold text-white">
-                                                D
-                                            </div>
-                                            <div className="w-7 h-7 rounded-lg bg-zinc-900 border border-white/10 flex items-center justify-center text-zinc-300">
-                                                <span className="material-symbols-outlined text-[15px]">search</span>
-                                            </div>
-                                        </div>
-                                        <span className="text-xs font-extrabold tracking-[0.16em] text-white">DENGİM</span>
-                                        <div className="flex items-center gap-1.5">
-                                            <div className="w-7 h-7 rounded-lg bg-zinc-900 border border-white/10 flex items-center justify-center text-zinc-300">
-                                                <span className="material-symbols-outlined text-[15px]">notifications</span>
-                                            </div>
-                                            <div className="w-7 h-7 rounded-lg bg-white flex items-center justify-center text-zinc-950">
-                                                <span className="material-symbols-outlined text-[15px]">tune</span>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    {/* Profile Card */}
-                                    <div className="p-3">
-                                        <div className="relative h-[405px] rounded-2xl overflow-hidden border border-white/15 bg-zinc-900 flex flex-col justify-end">
-                                            <img
-                                                src="https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=600&auto=format&fit=crop&q=80"
-                                                alt="Dengim Profil Önizleme"
-                                                className="absolute inset-0 w-full h-full object-cover"
-                                            />
-                                            {/* Photo indicator bars */}
-                                            <div className="absolute top-2.5 inset-x-3 flex gap-1 z-20">
-                                                <span className="h-0.5 flex-1 rounded-full bg-white" />
-                                                <span className="h-0.5 flex-1 rounded-full bg-white/35" />
-                                                <span className="h-0.5 flex-1 rounded-full bg-white/35" />
-                                            </div>
-                                            {/* Online badge */}
-                                            <div className="absolute top-5 right-3 z-20 px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-md border border-white/15 flex items-center gap-1.5">
-                                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                                                <span className="text-[10px] font-semibold text-white">{t.mockOnline}</span>
-                                            </div>
-                                            {/* Soft bottom scrim */}
-                                            <div className="absolute inset-x-0 bottom-0 h-60 bg-gradient-to-t from-black/90 via-black/55 to-transparent z-10" />
-
-                                            <div className="relative z-20 p-3.5 space-y-2.5">
-                                                {/* Voice intro strip */}
-                                                <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-black/60 backdrop-blur-md border border-white/15">
-                                                    <div className="w-7 h-7 rounded-full bg-white text-zinc-950 flex items-center justify-center shrink-0">
-                                                        <span className="material-symbols-outlined text-sm" style={{ fontVariationSettings: "'FILL' 1" }}>play_arrow</span>
-                                                    </div>
-                                                    <div className="flex-1 min-w-0">
-                                                        <div className="text-[9px] uppercase tracking-wider text-zinc-400 font-semibold">{t.mockTitle}</div>
-                                                        <div className="flex items-center gap-0.5 h-3 mt-0.5">
-                                                            {[35, 65, 90, 45, 80, 55, 75, 40, 85, 60, 50, 70].map((h, i) => (
-                                                                <span
-                                                                    key={i}
-                                                                    className="w-0.5 rounded-full bg-white/85"
-                                                                    style={{ height: `${h}%` }}
-                                                                />
-                                                            ))}
-                                                        </div>
-                                                    </div>
-                                                    <span className="text-[9px] font-semibold text-zinc-300 tabular-nums">0:12</span>
-                                                </div>
-
-                                                {/* Name + badges */}
-                                                <div>
-                                                    <div className="flex items-center gap-1.5 flex-wrap">
-                                                        <span className="text-lg font-bold text-white tracking-tight">{t.mockUser}</span>
-                                                        <span className="material-symbols-outlined text-[15px] text-white" style={{ fontVariationSettings: "'FILL' 1" }}>verified</span>
-                                                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-white text-zinc-950 text-[8px] font-extrabold tracking-wider uppercase">
-                                                            PLATINUM
-                                                        </span>
-                                                    </div>
-                                                    <div className="flex items-center gap-1.5 mt-1">
-                                                        <span className="px-2 py-0.5 rounded-full bg-white/15 border border-white/15 text-[9px] font-semibold text-white">
-                                                            {t.mockGoal}
-                                                        </span>
-                                                        <span className="text-[11px] text-zinc-200 font-medium">{t.mockRole}</span>
-                                                    </div>
-                                                    <div className="flex items-center gap-1 mt-1 text-[10px] text-zinc-300">
-                                                        <span className="material-symbols-outlined text-[12px]">location_on</span>
-                                                        <span>{t.mockLocation}</span>
-                                                    </div>
-                                                </div>
-
-                                                {/* Monochrome action circles */}
-                                                <div className="pt-1 flex items-center justify-center gap-3.5">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setShowDownloadModal(true)}
-                                                        aria-label="Geç"
-                                                        className="w-10 h-10 rounded-full bg-black/55 border border-white/25 text-white flex items-center justify-center hover:bg-black/80 transition-colors cursor-pointer"
-                                                    >
-                                                        <span className="material-symbols-outlined text-[18px]">close</span>
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setShowDownloadModal(true)}
-                                                        aria-label="Süper Beğeni"
-                                                        className="w-9 h-9 rounded-full bg-black/55 border border-white/30 text-white flex items-center justify-center hover:bg-black/80 transition-colors cursor-pointer"
-                                                    >
-                                                        <span className="material-symbols-outlined text-[16px]" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setShowDownloadModal(true)}
-                                                        aria-label="Beğen"
-                                                        className="w-11 h-11 rounded-full bg-white text-zinc-950 flex items-center justify-center hover:bg-zinc-200 transition-colors cursor-pointer"
-                                                    >
-                                                        <span className="material-symbols-outlined text-[20px]" style={{ fontVariationSettings: "'FILL' 1" }}>favorite</span>
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    {/* Bottom nav bar preview */}
-                                    <div className="px-4 py-2.5 border-t border-white/[0.06] flex items-center justify-around text-zinc-500">
-                                        <span className="material-symbols-outlined text-[18px] text-white" style={{ fontVariationSettings: "'FILL' 1" }}>explore</span>
-                                        <span className="material-symbols-outlined text-[18px]">favorite</span>
-                                        <span className="material-symbols-outlined text-[18px]">chat_bubble</span>
-                                        <span className="material-symbols-outlined text-[18px]">person</span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
+                        <InteractivePhoneDemo
+                            lang={lang}
+                            isNewYear={isNewYear}
+                            onDownloadClick={() => setShowDownloadModal(true)}
+                        />
                     </div>
                 </div>
             </section>
