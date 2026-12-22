@@ -393,6 +393,20 @@ class CreditService {
         'newBalance': newBalance,
         'message': 'Tebrikler! +$addedCredits Kredi hesabınıza tanımlandı.',
       };
+    } on FirebaseException catch (e) {
+      LogService.w('Firestore promo fallback FirebaseException (${e.code}): ${e.message}');
+      if (e.code == 'permission-denied') {
+        return {
+          'found': true,
+          'success': false,
+          'message': 'Promosyon kodu şu an doğrulanamadı. Lütfen uygulamayı güncelleyip tekrar deneyin.',
+        };
+      }
+      return {
+        'found': true,
+        'success': false,
+        'message': 'Bağlantı hatası oluştu. Lütfen tekrar deneyin.',
+      };
     } catch (e) {
       final msg = e.toString().replaceFirst('Exception: ', '');
       LogService.w('Firestore promo fallback error: $msg');

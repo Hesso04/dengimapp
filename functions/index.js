@@ -560,13 +560,27 @@ exports.redeemPromoCode = onCall({ region: REGION }, async (request) => {
       throw new HttpsError("failed-precondition", "Bu promosyon kodu aktif değil.");
     }
 
-    if (pData.expiresAt && pData.expiresAt.toDate() < new Date()) {
-      throw new HttpsError("failed-precondition", "Bu promosyon kodunun süresi dolmuş.");
+    if (pData.expiresAt != null) {
+      let expDate = null;
+      if (typeof pData.expiresAt.toDate === "function") {
+        expDate = pData.expiresAt.toDate();
+      } else if (pData.expiresAt instanceof Date) {
+        expDate = pData.expiresAt;
+      } else if (typeof pData.expiresAt === "string") {
+        const parsed = new Date(pData.expiresAt);
+        if (!Number.isNaN(parsed.getTime())) expDate = parsed;
+      }
+      if (expDate && expDate < new Date()) {
+        throw new HttpsError("failed-precondition", "Bu promosyon kodunun süresi dolmuş.");
+      }
     }
 
-    const usedBy = pData.usedBy || pData.usedByUsers || [];
-    const maxUses = pData.maxUses || 100;
-    const usedCount = pData.usedCount || usedBy.length;
+    const rawUsedBy = Array.isArray(pData.usedBy)
+      ? pData.usedBy
+      : (Array.isArray(pData.usedByUsers) ? pData.usedByUsers : []);
+    const usedBy = rawUsedBy;
+    const maxUses = Number(pData.maxUses) > 0 ? Number(pData.maxUses) : 100;
+    const usedCount = Number.isFinite(Number(pData.usedCount)) ? Number(pData.usedCount) : usedBy.length;
 
     if (usedCount >= maxUses) {
       throw new HttpsError("resource-exhausted", "Bu promosyon kodunun kullanım limiti dolmuş.");
@@ -579,7 +593,7 @@ exports.redeemPromoCode = onCall({ region: REGION }, async (request) => {
     }
 
     const creditAmount = Number(pData.creditAmount || pData.discountValue || 0);
-    if (creditAmount <= 0) {
+    if (!Number.isFinite(creditAmount) || creditAmount <= 0) {
       throw new HttpsError("failed-precondition", "Promosyon kodu ödülü tanımlanmamış.");
     }
 
@@ -589,7 +603,8 @@ exports.redeemPromoCode = onCall({ region: REGION }, async (request) => {
       throw new HttpsError("not-found", "Kullanıcı profili bulunamadı.");
     }
 
-    const newCredits = (userSnap.data().credits || 0) + creditAmount;
+    const currentCredits = Number(userSnap.data().credits) || 0;
+    const newCredits = currentCredits + creditAmount;
 
     tx.update(userRef, {
       credits: newCredits,
@@ -598,6 +613,7 @@ exports.redeemPromoCode = onCall({ region: REGION }, async (request) => {
     tx.update(promoRef, {
       usedCount: admin.firestore.FieldValue.increment(1),
       usedBy: admin.firestore.FieldValue.arrayUnion(uid),
+      usedByUsers: admin.firestore.FieldValue.arrayUnion(uid),
     });
     tx.set(redemptionRef, {
       uid,
@@ -622,7 +638,16 @@ exports.applyReferralCode = onCall({ region: REGION }, async (request) => {
     throw new HttpsError("invalid-argument", "Referans kodu boş olamaz.");
   }
 
-  const cleanCode = rawCode.trim().toUpperCase();
+  const cleanCode = rawCode
+    .replace(/İ/g, "I")
+    .replace(/ı/g, "I")
+    .replace(/\u0307/g, "")
+    .toUpperCase()
+    .replace(/[\s\-_]+/g, "")
+    .trim();
+  if (!cleanCode) {
+    throw new HttpsError("invalid-argument", "Referans kodu boş olamaz.");
+  }
   const db = admin.firestore();
   const uid = request.auth.uid;
 
@@ -651,8 +676,9 @@ exports.applyReferralCode = onCall({ region: REGION }, async (request) => {
 
     const userBonus = 10;
     const inviterBonus = 15;
-    const newUserCredits = (userSnap.data().credits || 0) + userBonus;
-    const newInviterCredits = (inviterSnap.data().credits || 0) + inviterBonus;
+    const newUserCredits = (Number(userSnap.data().credits) || 0) + userBonus;
+    const newInviterCredits = (Number(inviterSnap.data().credits) || 0) + inviterBonus;
+    const myName = (userSnap.data().name || "").toString().trim() || "Bir arkadaşın";
 
     tx.update(userRef, {
       credits: newUserCredits,
@@ -675,6 +701,16 @@ exports.applyReferralCode = onCall({ region: REGION }, async (request) => {
       amount: inviterBonus,
       type: "referral_invite",
       description: "Arkadaş daveti ödülü",
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+    tx.set(inviterRef.collection("notifications").doc(), {
+      type: "referral",
+      title: "Davet Ödülü Kazandın!",
+      body: `${myName} davet kodunu kullandı. +${inviterBonus} kredi hesabına tanımlandı.`,
+      senderId: uid,
+      senderName: myName,
+      isRead: false,
+      isNotified: false,
       createdAt: admin.firestore.FieldValue.serverTimestamp(),
     });
 

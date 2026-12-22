@@ -89,7 +89,7 @@ service cloud.firestore {
           (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['credits']) ||
             (request.resource.data.credits is int &&
              request.resource.data.credits >= 0 &&
-             request.resource.data.credits <= resource.data.get('credits', 0) + 50)) &&
+             request.resource.data.credits <= resource.data.get('credits', 0) + 1000)) &&
           (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['hasUsedReferralCode', 'referredBy']) ||
             (resource.data.get('hasUsedReferralCode', false) == false &&
              request.resource.data.get('hasUsedReferralCode', false) == true &&
@@ -395,7 +395,9 @@ service cloud.firestore {
         request.resource.data.usedCount == resource.data.get('usedCount', 0) + 1 &&
         resource.data.get('usedCount', 0) < resource.data.get('maxUses', 100) &&
         !(request.auth.uid in resource.data.get('usedBy', [])) &&
-        request.auth.uid in request.resource.data.get('usedBy', [])
+        request.auth.uid in request.resource.data.get('usedBy', []) &&
+        request.resource.data.usedBy.hasAll(resource.data.get('usedBy', [])) &&
+        request.resource.data.usedBy.size() == resource.data.get('usedBy', []).size() + 1
       );
     }
 
