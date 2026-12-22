@@ -1,5 +1,11 @@
 import { create } from 'zustand';
-import { User, Report, DashboardStats, Notification, SupportTicket } from '@/types';
+import { DashboardStats, Notification } from '@/types';
+
+export interface SystemCounts {
+    reports: number;
+    moderation: number;
+    support: number;
+}
 
 interface AdminState {
     // Auth
@@ -19,6 +25,8 @@ interface AdminState {
     dashboardStats: DashboardStats | null;
     notifications: Notification[];
     unreadNotificationCount: number;
+    systemCounts: SystemCounts;
+    systemCountsUpdatedAt: number | null;
 
     // Selected Items
     selectedUsers: string[];
@@ -30,6 +38,7 @@ interface AdminState {
     setDarkMode: (dark: boolean) => void;
     toggleDarkMode: () => void;
     setDashboardStats: (stats: DashboardStats) => void;
+    setSystemCounts: (counts: SystemCounts) => void;
     addNotification: (notification: Notification) => void;
     markNotificationRead: (id: string) => void;
     markAllNotificationsRead: () => void;
@@ -51,6 +60,8 @@ export const useAdminStore = create<AdminState>((set) => ({
     dashboardStats: null,
     notifications: [],
     unreadNotificationCount: 0,
+    systemCounts: { reports: 0, moderation: 0, support: 0 },
+    systemCountsUpdatedAt: null,
     selectedUsers: [],
     selectedReports: [],
 
@@ -62,40 +73,48 @@ export const useAdminStore = create<AdminState>((set) => ({
 
     setDashboardStats: (stats) => set({ dashboardStats: stats }),
 
-    addNotification: (notification) => set((state) => ({
-        notifications: [notification, ...state.notifications],
-        unreadNotificationCount: state.unreadNotificationCount + 1,
-    })),
+    setSystemCounts: (counts) =>
+        set({ systemCounts: counts, systemCountsUpdatedAt: Date.now() }),
 
-    markNotificationRead: (id) => set((state) => ({
-        notifications: state.notifications.map(n =>
-            n.id === id ? { ...n, read: true } : n
-        ),
-        unreadNotificationCount: Math.max(0, state.unreadNotificationCount - 1),
-    })),
+    addNotification: (notification) =>
+        set((state) => ({
+            notifications: [notification, ...state.notifications],
+            unreadNotificationCount: state.unreadNotificationCount + 1,
+        })),
 
-    markAllNotificationsRead: () => set((state) => ({
-        notifications: state.notifications.map(n => ({ ...n, read: true })),
-        unreadNotificationCount: 0,
-    })),
+    markNotificationRead: (id) =>
+        set((state) => ({
+            notifications: state.notifications.map((n) =>
+                n.id === id ? { ...n, read: true } : n
+            ),
+            unreadNotificationCount: Math.max(0, state.unreadNotificationCount - 1),
+        })),
+
+    markAllNotificationsRead: () =>
+        set((state) => ({
+            notifications: state.notifications.map((n) => ({ ...n, read: true })),
+            unreadNotificationCount: 0,
+        })),
 
     setSelectedUsers: (ids) => set({ selectedUsers: ids }),
 
-    toggleUserSelection: (id) => set((state) => ({
-        selectedUsers: state.selectedUsers.includes(id)
-            ? state.selectedUsers.filter(uid => uid !== id)
-            : [...state.selectedUsers, id],
-    })),
+    toggleUserSelection: (id) =>
+        set((state) => ({
+            selectedUsers: state.selectedUsers.includes(id)
+                ? state.selectedUsers.filter((uid) => uid !== id)
+                : [...state.selectedUsers, id],
+        })),
 
     clearUserSelection: () => set({ selectedUsers: [] }),
 
     setSelectedReports: (ids) => set({ selectedReports: ids }),
 
-    toggleReportSelection: (id) => set((state) => ({
-        selectedReports: state.selectedReports.includes(id)
-            ? state.selectedReports.filter(rid => rid !== id)
-            : [...state.selectedReports, id],
-    })),
+    toggleReportSelection: (id) =>
+        set((state) => ({
+            selectedReports: state.selectedReports.includes(id)
+                ? state.selectedReports.filter((rid) => rid !== id)
+                : [...state.selectedReports, id],
+        })),
 
     clearReportSelection: () => set({ selectedReports: [] }),
 

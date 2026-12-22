@@ -16,23 +16,27 @@ export function BottomNav() {
     const pathname = usePathname();
 
     return (
-        <nav className="fixed bottom-0 left-0 right-0 z-50 md:hidden bg-background-dark/95 backdrop-blur-xl border-t border-white/5 px-6 py-3">
-            <div className="flex justify-between items-center">
+        <nav className="fixed bottom-0 left-0 right-0 z-50 md:hidden bg-background-dark/90 backdrop-blur-xl border-t border-white/[0.08] px-3 py-2">
+            <div className="flex justify-around items-center">
                 {navItems.map((item) => {
-                    const isActive = item.href === '/admin'
-                        ? pathname === '/admin'
-                        : pathname.startsWith(item.href);
+                    const isActive =
+                        item.href === '/admin'
+                            ? pathname === '/admin'
+                            : pathname.startsWith(item.href);
 
                     return (
                         <Link
                             key={item.href}
                             href={item.href}
                             className={cn(
-                                'flex flex-col items-center gap-1 transition-colors',
-                                isActive ? 'text-primary' : 'text-slate-500 hover:text-white'
+                                'relative flex flex-col items-center gap-0.5 px-3 py-1 transition-colors',
+                                isActive ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'
                             )}
                         >
-                            <span className="material-symbols-outlined text-xl">{item.icon}</span>
+                            {isActive && (
+                                <span className="absolute -top-2 w-6 h-0.5 rounded-full bg-white" />
+                            )}
+                            <span className="material-symbols-outlined text-[22px]">{item.icon}</span>
                             <span className="text-[10px] font-medium">{item.label}</span>
                         </Link>
                     );

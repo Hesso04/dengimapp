@@ -1,12 +1,14 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { Header } from '@/components/layout/Header';
 import { BottomNav } from '@/components/layout/BottomNav';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { toast } from '@/components/ui/Toast';
 import { cn } from '@/lib/utils';
 import { ResourceService, DEFAULT_RESOURCES, type AppResources } from '@/services/resourceService';
 
@@ -34,10 +36,10 @@ export default function ResourcesPage() {
         setIsSaving(true);
         try {
             await ResourceService.updateResources(resources);
-            alert('Tüm web vitrin ve kaynak ayarları başarıyla yayınlandı!');
+            toast.success('Tüm web vitrin ve kaynak ayarları yayınlandı.');
         } catch (error: any) {
             console.error('Error saving resources:', error);
-            alert(error?.message || 'Kayıt sırasında hata oluştu!');
+            toast.error(error?.message || 'Kayıt sırasında hata oluştu.');
         } finally {
             setIsSaving(false);
         }
@@ -72,11 +74,22 @@ export default function ResourcesPage() {
                 <Header />
                 <main className="flex-1 overflow-y-auto p-4 md:p-6 pb-24 md:pb-6 custom-scrollbar">
                     <div className="max-w-4xl mx-auto">
-                        <div className="mb-6">
-                            <h2 className="text-2xl font-bold text-white">Vitrin & Kaynak Yönetimi</h2>
-                            <p className="text-slate-400 text-sm">
-                                dengim.app web sitesi Play Store/App Store linkleri, Yeni Yıl teması ve uygulama içi kaynaklar
-                            </p>
+                        <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div>
+                                <h2 className="text-2xl font-bold tracking-tight text-white">Vitrin & Kaynak Yönetimi</h2>
+                                <p className="text-zinc-400 text-sm mt-0.5">
+                                    dengim.app mağaza linkleri, Yeni Yıl teması ve uygulama içi kaynaklar.
+                                </p>
+                            </div>
+                            <Link
+                                href="/"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-surface-dark border border-white/10 hover:border-white/25 text-xs font-semibold text-zinc-200 transition-colors shrink-0 self-start sm:self-auto"
+                            >
+                                <span className="material-symbols-outlined text-base">open_in_new</span>
+                                dengim.app Önizle
+                            </Link>
                         </div>
 
                         <div className="flex gap-2 mb-6 overflow-x-auto pb-2 scrollbar-hide">
@@ -85,10 +98,10 @@ export default function ResourcesPage() {
                                     key={tab.id}
                                     onClick={() => setActiveTab(tab.id)}
                                     className={cn(
-                                        'flex items-center gap-2 px-5 py-3 rounded-2xl text-sm font-medium transition-all shrink-0',
+                                        'flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all shrink-0 cursor-pointer border',
                                         activeTab === tab.id
-                                            ? 'bg-primary text-black font-bold'
-                                            : 'bg-white/5 text-white/60 hover:bg-white/10'
+                                            ? 'bg-white text-zinc-950 border-white'
+                                            : 'bg-surface-dark text-zinc-400 border-white/[0.08] hover:text-white hover:border-white/20'
                                     )}
                                 >
                                     <span className="material-symbols-outlined text-lg">{tab.icon}</span>
@@ -101,15 +114,15 @@ export default function ResourcesPage() {
                             {activeTab === 'storefront' && (
                                 <div className="space-y-6">
                                     {/* Yeni Yıl Konsepti Kontrol Kartı */}
-                                    <Card glass className="space-y-5 border-amber-500/20">
+                                    <Card glass className="space-y-5">
                                         <div className="flex items-center justify-between gap-4">
                                             <div className="flex items-center gap-3">
-                                                <div className="w-11 h-11 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
+                                                <div className="w-11 h-11 rounded-xl bg-white/[0.05] border border-white/10 flex items-center justify-center text-white">
                                                     <span className="material-symbols-outlined">ac_unit</span>
                                                 </div>
                                                 <div>
-                                                    <h3 className="text-lg font-bold text-white">Yeni Yıl Konsepti (dengim.app)</h3>
-                                                    <p className="text-xs text-white/50">
+                                                    <h3 className="text-base font-bold text-white">Yeni Yıl Konsepti (dengim.app)</h3>
+                                                    <p className="text-xs text-zinc-400">
                                                         Her yıl tek tıkla açıp kapatabilirsiniz. Yıl numarası otomatik güncellenir.
                                                     </p>
                                                 </div>
@@ -118,37 +131,37 @@ export default function ResourcesPage() {
                                                 type="button"
                                                 onClick={() => updateField('newYearThemeEnabled', !resources.newYearThemeEnabled)}
                                                 className={cn(
-                                                    'relative w-14 h-8 rounded-full transition-colors shrink-0',
-                                                    resources.newYearThemeEnabled ? 'bg-amber-500' : 'bg-white/20'
+                                                    'relative w-12 h-7 rounded-full transition-colors shrink-0 cursor-pointer',
+                                                    resources.newYearThemeEnabled ? 'bg-white' : 'bg-zinc-800 border border-white/10'
                                                 )}
                                             >
                                                 <span
                                                     className={cn(
-                                                        'absolute top-1 w-6 h-6 rounded-full bg-white shadow-lg transition-transform',
-                                                        resources.newYearThemeEnabled ? 'left-7' : 'left-1'
+                                                        'absolute top-1 w-5 h-5 rounded-full transition-all',
+                                                        resources.newYearThemeEnabled ? 'left-6 bg-zinc-950' : 'left-1 bg-zinc-400'
                                                     )}
                                                 />
                                             </button>
                                         </div>
 
-                                        <div className="flex items-center justify-between p-4 bg-white/5 rounded-xl border border-white/10">
+                                        <div className="flex items-center justify-between p-4 bg-white/[0.03] rounded-xl border border-white/[0.07]">
                                             <div>
-                                                <p className="text-sm font-bold text-white">Kar Yağışı Animasyonu</p>
-                                                <p className="text-xs text-white/40">Web sitesinde yumuşak, göz yormayan kar efekti</p>
+                                                <p className="text-sm font-semibold text-white">Kar Yağışı Animasyonu</p>
+                                                <p className="text-xs text-zinc-500">Web sitesinde yumuşak, göz yormayan gümüş kar efekti</p>
                                             </div>
                                             <button
                                                 type="button"
                                                 onClick={() => updateField('newYearSnowEnabled', !resources.newYearSnowEnabled)}
                                                 disabled={!resources.newYearThemeEnabled}
                                                 className={cn(
-                                                    'relative w-12 h-6 rounded-full transition-colors disabled:opacity-40',
-                                                    resources.newYearSnowEnabled ? 'bg-emerald-500' : 'bg-white/20'
+                                                    'relative w-11 h-6 rounded-full transition-colors disabled:opacity-40 cursor-pointer',
+                                                    resources.newYearSnowEnabled ? 'bg-white' : 'bg-zinc-800'
                                                 )}
                                             >
                                                 <span
                                                     className={cn(
-                                                        'absolute top-1 w-4 h-4 rounded-full bg-white transition-transform',
-                                                        resources.newYearSnowEnabled ? 'left-7' : 'left-1'
+                                                        'absolute top-1 w-4 h-4 rounded-full transition-all',
+                                                        resources.newYearSnowEnabled ? 'left-6 bg-zinc-950' : 'left-1 bg-zinc-400'
                                                     )}
                                                 />
                                             </button>
@@ -234,14 +247,14 @@ export default function ResourcesPage() {
                                                 type="button"
                                                 onClick={() => updateField('webAnnouncementEnabled', !resources.webAnnouncementEnabled)}
                                                 className={cn(
-                                                    'relative w-12 h-6 rounded-full transition-colors',
-                                                    resources.webAnnouncementEnabled ? 'bg-primary' : 'bg-white/20'
+                                                    'relative w-11 h-6 rounded-full transition-colors cursor-pointer',
+                                                    resources.webAnnouncementEnabled ? 'bg-white' : 'bg-zinc-800'
                                                 )}
                                             >
                                                 <span
                                                     className={cn(
-                                                        'absolute top-1 w-4 h-4 rounded-full bg-white transition-transform',
-                                                        resources.webAnnouncementEnabled ? 'left-7' : 'left-1'
+                                                        'absolute top-1 w-4 h-4 rounded-full transition-all',
+                                                        resources.webAnnouncementEnabled ? 'left-6 bg-zinc-950' : 'left-1 bg-zinc-400'
                                                     )}
                                                 />
                                             </button>
@@ -383,11 +396,11 @@ export default function ResourcesPage() {
 
                             <div className="pt-4">
                                 <Button
-                                    className="w-full h-14 bg-primary text-black font-bold text-lg rounded-2xl shadow-lg shadow-primary/20 hover:scale-[1.01] active:scale-[0.99] transition-all"
+                                    className="w-full h-12 text-sm rounded-xl"
                                     onClick={handleSave}
-                                    disabled={isSaving}
+                                    loading={isSaving}
                                 >
-                                    <span className="material-symbols-outlined mr-2">{isSaving ? 'sync' : 'save'}</span>
+                                    {!isSaving && <span className="material-symbols-outlined text-lg">save</span>}
                                     {isSaving ? 'Kaydediliyor...' : 'Tüm Değişiklikleri Yayınla'}
                                 </Button>
                             </div>

@@ -30,45 +30,48 @@ export function UserPublicProfileClient({ username }: Props) {
     };
 
     return (
-        <div className="min-h-screen bg-black font-display text-white selection:bg-[#FF4B55] selection:text-black flex flex-col justify-between p-6">
-            <header className="max-w-md mx-auto w-full flex items-center justify-between py-4 border-b border-white/5">
-                <Link href="/" className="flex items-center gap-2">
-                    <div className="w-8 h-8 relative rounded-lg overflow-hidden flex items-center justify-center bg-zinc-900">
+        <div className="min-h-screen bg-[#09090B] bg-grid-subtle font-display text-zinc-100 flex flex-col justify-between p-6">
+            <header className="max-w-md mx-auto w-full flex items-center justify-between py-3 border-b border-white/[0.07]">
+                <Link href="/" className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-lg overflow-hidden border border-white/15 bg-zinc-900 flex items-center justify-center">
                         <img src="/logo.png" alt="Dengim Logo" className="w-8 h-8 object-cover" />
                     </div>
-                    <span className="text-xl font-black bg-gradient-to-r from-white to-zinc-400 bg-clip-text text-transparent">DENGİM</span>
+                    <span className="text-sm font-extrabold tracking-[0.14em] text-white">DENGİM</span>
                 </Link>
-                <span className="text-xs bg-[#FF4B55]/10 text-[#FF4B55] font-extrabold px-3 py-1 rounded-full uppercase tracking-wider">Profil Daveti</span>
+                <span className="text-[10px] bg-white/[0.06] border border-white/10 text-zinc-300 font-semibold px-2.5 py-1 rounded-full uppercase tracking-wider">
+                    Profil Daveti
+                </span>
             </header>
 
             <main className="max-w-md mx-auto w-full my-auto py-8">
-                <div className="bg-zinc-950 border border-white/10 rounded-[2.5rem] p-6 shadow-2xl relative overflow-hidden text-center">
-                    <div className="absolute top-0 right-0 w-64 h-64 bg-[#FF4B55]/10 blur-3xl rounded-full" />
-
-                    <div className="relative w-28 h-28 mx-auto mb-6 rounded-full p-1 bg-gradient-to-tr from-[#FF4B55] to-[#ECB613] shadow-xl">
-                        <div className="w-full h-full rounded-full overflow-hidden relative bg-zinc-900 flex items-center justify-center">
-                            <img src="/logo.png" alt="Dengim" className="w-16 h-16 object-contain" />
+                <div className="bg-[#111114] border border-white/[0.08] rounded-3xl p-8 shadow-2xl text-center">
+                    <div className="w-24 h-24 mx-auto mb-6 rounded-full p-1 bg-white/[0.08] border border-white/20">
+                        <div className="w-full h-full rounded-full overflow-hidden bg-zinc-950 flex items-center justify-center">
+                            <img src="/logo.png" alt="Dengim" className="w-full h-full object-cover rounded-full" />
                         </div>
                     </div>
 
-                    <h1 className="text-2xl font-black text-white mb-2">@{username}</h1>
-                    <p className="text-sm font-semibold text-zinc-400 mb-8">Seni DENGİM uygulamasında tanışmaya davet ediyor!</p>
+                    <h1 className="text-2xl font-bold tracking-tight text-white mb-2">@{username}</h1>
+                    <p className="text-sm text-zinc-400 mb-8 leading-relaxed">
+                        Seni Dengim uygulamasında tanışmaya davet ediyor.
+                    </p>
 
                     <button
+                        type="button"
                         onClick={handleOpenApp}
-                        className="w-full py-4 bg-gradient-to-r from-[#FF4B55] to-[#ECB613] text-black font-extrabold text-base rounded-2xl shadow-xl shadow-[#FF4B55]/20 hover:scale-[1.02] active:scale-95 transition-all mb-4"
+                        className="w-full py-3.5 bg-white text-zinc-950 font-semibold text-sm rounded-xl hover:bg-zinc-200 active:scale-[0.98] transition-all mb-4 cursor-pointer"
                     >
-                        {isMobile ? 'Uygulamada Aç' : 'Google Play\'den İndir'}
+                        {isMobile ? 'Uygulamada Aç' : "Google Play'den İndir"}
                     </button>
 
-                    <p className="text-xs text-zinc-500 font-medium">
+                    <p className="text-xs text-zinc-500">
                         Dengim uygulamasını indirerek bu profili uygulama içinde görüntüleyebilirsiniz.
                     </p>
                 </div>
             </main>
 
-            <footer className="max-w-md mx-auto w-full text-center py-4 border-t border-white/5 text-xs text-zinc-600 font-semibold">
-                © 2026 Dengim. Tüm Hakları Saklıdır.
+            <footer className="max-w-md mx-auto w-full text-center py-4 border-t border-white/[0.06] text-xs text-zinc-500">
+                © {new Date().getFullYear()} Dengim · dengim.app
             </footer>
         </div>
     );

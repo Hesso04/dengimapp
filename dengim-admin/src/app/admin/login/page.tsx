@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import {
     signInWithEmailAndPassword,
     sendPasswordResetEmail,
@@ -58,7 +59,12 @@ export default function LoginPage() {
     const router = useRouter();
     const { setCurrentAdmin } = useAdminStore();
 
-    const completeAdminSession = async (uid: string, userEmail: string, emailVerified: boolean, fallbackName?: string | null) => {
+    const completeAdminSession = async (
+        uid: string,
+        userEmail: string,
+        emailVerified: boolean,
+        fallbackName?: string | null
+    ) => {
         if (!emailVerified) {
             await signOut(auth);
             setError('Güvenlik gereği yönetici e-posta adresinizin doğrulanmış olması gerekir.');
@@ -161,28 +167,31 @@ export default function LoginPage() {
     };
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-background-dark p-4">
-            <div className="w-full max-w-md space-y-8 glass p-8 rounded-2xl border border-primary/20">
-                <div className="text-center flex flex-col items-center">
-                    <img
-                        src="/logo.png"
-                        alt="Dengim Logo"
-                        className="w-16 h-16 rounded-2xl object-cover mb-4 shadow-lg shadow-primary/20 border border-primary/20"
-                    />
-                    <h1 className="text-3xl font-black uppercase tracking-tight text-white">DENGİM</h1>
-                    <p className="text-primary text-xs font-bold uppercase tracking-widest mt-1">Yönetim Paneli</p>
-                </div>
+        <div className="min-h-screen flex flex-col items-center justify-center bg-background-dark bg-grid-subtle p-4 relative">
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-gradient-to-b from-white/[0.03] to-transparent" />
 
-                <div className="space-y-4">
-                    <form onSubmit={handleLogin} className="space-y-6">
+            <div className="w-full max-w-[400px] relative z-10">
+                <div className="bg-surface-dark border border-white/10 rounded-3xl p-8 shadow-2xl space-y-7">
+                    <div className="text-center flex flex-col items-center">
+                        <img
+                            src="/logo.png"
+                            alt="Dengim Logo"
+                            className="w-12 h-12 rounded-2xl object-cover mb-4 border border-white/15"
+                        />
+                        <h1 className="text-xl font-extrabold tracking-[0.14em] text-white">DENGİM</h1>
+                        <p className="text-zinc-400 text-xs font-medium mt-1">
+                            Yönetim Paneli · Yetkili Girişi
+                        </p>
+                    </div>
+
+                    <form onSubmit={handleLogin} className="space-y-4">
                         <Input
                             label="E-posta"
                             type="email"
-                            placeholder="support@dengim.app"
+                            placeholder="destek@dengim.app"
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                             required
-                            className="bg-background-dark border-white/10"
                         />
 
                         <div>
@@ -193,58 +202,68 @@ export default function LoginPage() {
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}
                                 required
-                                className="bg-background-dark border-white/10"
                             />
-                            <div className="flex justify-end mt-1">
+                            <div className="flex justify-end mt-1.5">
                                 <button
                                     type="button"
                                     onClick={handleForgotPassword}
-                                    className="text-xs text-primary hover:text-primary/80 transition-colors"
+                                    className="text-xs text-zinc-400 hover:text-white transition-colors cursor-pointer"
                                 >
                                     Şifremi Unuttum
                                 </button>
                             </div>
                         </div>
 
-                        <Button type="submit" className="w-full h-12 text-base" loading={loading}>
+                        <Button type="submit" className="w-full h-11 text-sm" loading={loading}>
                             Giriş Yap
                         </Button>
                     </form>
 
                     <div className="relative">
                         <div className="absolute inset-0 flex items-center">
-                            <div className="w-full border-t border-white/10"></div>
+                            <div className="w-full border-t border-white/[0.08]" />
                         </div>
-                        <div className="relative flex justify-center text-xs uppercase">
-                            <span className="bg-background-dark px-2 text-white/30 italic">ya da</span>
+                        <div className="relative flex justify-center text-[11px] uppercase tracking-wider">
+                            <span className="bg-surface-dark px-3 text-zinc-500">veya</span>
                         </div>
                     </div>
 
                     <button
+                        type="button"
                         onClick={handleGoogleLogin}
                         disabled={loading}
-                        className="w-full h-12 flex items-center justify-center gap-3 bg-white text-black font-semibold rounded-xl hover:bg-white/90 transition-all disabled:opacity-50"
+                        className="w-full h-11 flex items-center justify-center gap-2.5 bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-100 text-sm font-semibold rounded-xl transition-all disabled:opacity-50 cursor-pointer"
                     >
-                        <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="Google" className="w-5 h-5" />
+                        <img
+                            src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg"
+                            alt="Google"
+                            className="w-4 h-4"
+                        />
                         Google ile Devam Et
                     </button>
+
+                    {error && (
+                        <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs font-medium text-center">
+                            {error}
+                        </div>
+                    )}
+
+                    {resetSent && (
+                        <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-medium text-center">
+                            Şifre sıfırlama bağlantısı e-posta adresinize gönderildi.
+                        </div>
+                    )}
                 </div>
 
-                {error && (
-                    <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-500 text-sm font-medium text-center">
-                        {error}
-                    </div>
-                )}
-
-                {resetSent && (
-                    <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 text-sm font-medium text-center">
-                        Şifre sıfırlama bağlantısı e-posta adresinize gönderildi!
-                    </div>
-                )}
-
-                <p className="text-center text-[10px] text-white/30 mt-6">
-                    Bu alan sadece yetkili yöneticiler içindir.
-                </p>
+                <div className="mt-5 text-center">
+                    <Link
+                        href="/"
+                        className="inline-flex items-center gap-1.5 text-xs text-zinc-500 hover:text-white transition-colors"
+                    >
+                        <span className="material-symbols-outlined text-sm">arrow_back</span>
+                        dengim.app ana sayfasına dön
+                    </Link>
+                </div>
             </div>
         </div>
     );

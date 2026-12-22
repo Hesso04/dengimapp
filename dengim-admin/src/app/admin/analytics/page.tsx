@@ -38,8 +38,8 @@ export default function AnalyticsPage() {
     }, []);
 
     const genderData = gender ? [
-        { name: 'Erkek', value: gender.male, color: '#3B82F6' },
-        { name: 'Kadın', value: gender.female, color: '#EC4899' },
+        { name: 'Erkek', value: gender.male, color: '#f4f4f5' },
+        { name: 'Kadın', value: gender.female, color: '#71717a' },
     ] : [];
 
     return (

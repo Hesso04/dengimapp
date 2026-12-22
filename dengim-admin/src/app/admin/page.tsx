@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { Header } from '@/components/layout/Header';
 import { BottomNav } from '@/components/layout/BottomNav';
@@ -10,11 +12,12 @@ import { AnalyticsService } from '@/services/analyticsService';
 import { ResourceService, type AppResources } from '@/services/resourceService';
 import { DashboardStats, ChartDataPoint, GenderDistribution, User } from '@/types';
 import { UserService } from '@/services/userService';
-import { formatRelativeTime } from '@/lib/utils';
+import { formatRelativeTime, cn } from '@/lib/utils';
 import { Avatar } from '@/components/ui/Avatar';
-import Link from 'next/link';
+import { toast } from '@/components/ui/Toast';
 
 export default function Dashboard() {
+    const router = useRouter();
     const [stats, setStats] = useState<DashboardStats | null>(null);
     const [genderData, setGenderData] = useState<GenderDistribution | null>(null);
     const [growthData, setGrowthData] = useState<ChartDataPoint[]>([]);
@@ -31,14 +34,15 @@ export default function Dashboard() {
     const loadDashboardData = useCallback(async (days: 7 | 30 = growthDays) => {
         setLoading(true);
         try {
-            const [statsData, genderStats, growthStats, usersData, onlineData, resData] = await Promise.all([
-                AnalyticsService.getDashboardStats(),
-                AnalyticsService.getGenderDistribution(),
-                AnalyticsService.getUserGrowth(days),
-                UserService.getUsers(null, 5),
-                AnalyticsService.getOnlineUserStats(),
-                ResourceService.getResources(),
-            ]);
+            const [statsData, genderStats, growthStats, usersData, onlineData, resData] =
+                await Promise.all([
+                    AnalyticsService.getDashboardStats(),
+                    AnalyticsService.getGenderDistribution(),
+                    AnalyticsService.getUserGrowth(days),
+                    UserService.getUsers(null, 5),
+                    AnalyticsService.getOnlineUserStats(),
+                    ResourceService.getResources(),
+                ]);
 
             setStats(statsData);
             setGenderData(genderStats);
@@ -48,6 +52,7 @@ export default function Dashboard() {
             setResources(resData);
         } catch (error) {
             console.error('Dashboard yüklenirken hata:', error);
+            toast.error('Dashboard verileri yüklenemedi.');
         } finally {
             setLoading(false);
         }
@@ -59,19 +64,27 @@ export default function Dashboard() {
 
     const handleGrowthRangeChange = async (days: 7 | 30) => {
         setGrowthDays(days);
-        const growth = await AnalyticsService.getUserGrowth(days);
-        setGrowthData(growth);
+        try {
+            const growth = await AnalyticsService.getUserGrowth(days);
+            setGrowthData(growth);
+        } catch {
+            toast.error('Büyüme grafiği güncellenemedi.');
+        }
     };
 
     const handleQuickToggleNewYear = async () => {
         if (!resources || togglingNewYear) return;
         setTogglingNewYear(true);
-        const updated = { ...resources, newYearThemeEnabled: !resources.newYearThemeEnabled };
+        const nextEnabled = !resources.newYearThemeEnabled;
+        const updated = { ...resources, newYearThemeEnabled: nextEnabled };
         try {
             await ResourceService.updateResources(updated);
             setResources(updated);
+            toast.success(
+                nextEnabled ? 'Yeni Yıl teması aktif edildi.' : 'Yeni Yıl teması kapatıldı.'
+            );
         } catch (err: any) {
-            alert(err?.message || 'Yeni yıl teması güncellenemedi.');
+            toast.error(err?.message || 'Yeni yıl teması güncellenemedi.');
         } finally {
             setTogglingNewYear(false);
         }
@@ -79,226 +92,339 @@ export default function Dashboard() {
 
     const genderChartData = genderData
         ? [
-              { name: 'Erkek', value: genderData.male, color: '#3B82F6' },
-              { name: 'Kadın', value: genderData.female, color: '#EC4899' },
+              { name: 'Erkek', value: genderData.male, color: '#f4f4f5' },
+              { name: 'Kadın', value: genderData.female, color: '#71717a' },
           ]
         : [];
+
+    const conversionRate = (
+        ((stats?.premiumUsers || 0) / Math.max(1, stats?.totalUsers || 1)) *
+        100
+    ).toFixed(1);
 
     return (
         <div className="flex min-h-screen bg-background-dark">
             <Sidebar />
-            <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+            <div className="flex-1 flex flex-col min-w-0">
                 <Header />
-                <main className="flex-1 overflow-y-auto p-4 md:p-6 pb-24 md:pb-6 custom-scrollbar">
-                    <div className="mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                        <div>
-                            <h1 className="text-2xl font-bold text-white mb-1">Genel Bakış</h1>
-                            <p className="text-zinc-400 text-sm">
-                                Platform istatistikleri, anlık çevrimiçi veriler ve web vitrin kontrolleri.
-                            </p>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2.5">
-                            {resources && (
+                <main className="flex-1 overflow-y-auto p-4 md:p-6 pb-24 md:pb-8 custom-scrollbar">
+                    <div className="max-w-7xl mx-auto">
+                        {/* Page Header */}
+                        <div className="mb-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div>
+                                <h2 className="text-2xl font-bold tracking-tight text-white">Genel Bakış</h2>
+                                <p className="text-zinc-400 text-sm mt-0.5">
+                                    Canlı kullanıcı verileri, büyüme eğilimleri ve vitrin kontrolleri.
+                                </p>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                                {resources && (
+                                    <button
+                                        type="button"
+                                        onClick={handleQuickToggleNewYear}
+                                        disabled={togglingNewYear}
+                                        className={cn(
+                                            'flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-semibold transition-all cursor-pointer disabled:opacity-50',
+                                            resources.newYearThemeEnabled
+                                                ? 'bg-white text-zinc-950 border-white'
+                                                : 'bg-surface-dark border-white/10 text-zinc-300 hover:border-white/25 hover:text-white'
+                                        )}
+                                    >
+                                        <span className="material-symbols-outlined text-base">ac_unit</span>
+                                        <span>
+                                            Yeni Yıl: {resources.newYearThemeEnabled ? 'AÇIK' : 'KAPALI'}
+                                        </span>
+                                    </button>
+                                )}
                                 <button
-                                    onClick={handleQuickToggleNewYear}
-                                    disabled={togglingNewYear}
-                                    className={`flex items-center gap-2 px-3.5 py-2 rounded-full border text-xs font-bold transition-all ${
-                                        resources.newYearThemeEnabled
-                                            ? 'bg-amber-500/15 border-amber-500/40 text-amber-300 hover:bg-amber-500/25'
-                                            : 'bg-white/5 border-white/10 text-zinc-300 hover:bg-white/10'
-                                    }`}
+                                    type="button"
+                                    onClick={() => loadDashboardData(growthDays)}
+                                    disabled={loading}
+                                    className="flex items-center gap-1.5 px-3.5 py-2 bg-surface-dark hover:bg-surface-elevated border border-white/10 rounded-xl text-xs font-semibold text-zinc-200 transition-colors cursor-pointer disabled:opacity-50"
                                 >
-                                    <span className="material-symbols-outlined text-base">ac_unit</span>
-                                    <span>
-                                        Yeni Yıl Teması: {resources.newYearThemeEnabled ? 'AÇIK' : 'KAPALI'}
+                                    <span className={cn('material-symbols-outlined text-base', loading && 'animate-spin')}>
+                                        refresh
                                     </span>
+                                    <span>Yenile</span>
                                 </button>
-                            )}
-                            <button
-                                onClick={() => loadDashboardData(growthDays)}
-                                disabled={loading}
-                                className="flex items-center gap-1.5 px-3.5 py-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-full text-xs font-bold text-white transition-all"
-                            >
-                                <span className={`material-symbols-outlined text-base ${loading ? 'animate-spin' : ''}`}>
-                                    refresh
-                                </span>
-                                <span>Yenile</span>
-                            </button>
-                            <div className="flex items-center gap-2 px-3 py-2 bg-emerald-500/10 rounded-full border border-emerald-500/20">
-                                <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
-                                <span className="text-xs font-bold text-emerald-400">
-                                    {onlineStats.onlineNow} Çevrimiçi
-                                </span>
-                            </div>
-                        </div>
-                    </div>
-
-                    {loading ? (
-                        <div className="flex justify-center py-20">
-                            <div className="h-10 w-10 border-4 border-primary border-t-transparent rounded-full animate-spin" />
-                        </div>
-                    ) : (
-                        <>
-                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-                                <StatCard
-                                    title="Anlık Çevrimiçi"
-                                    value={onlineStats.onlineNow.toString()}
-                                    subValue="Son 5 dakikada aktif"
-                                    icon={<span className="material-symbols-outlined text-2xl animate-pulse text-emerald-400">sensors</span>}
-                                    borderColor="border-l-emerald-500"
-                                />
-                                <StatCard
-                                    title="Toplam Kullanıcı"
-                                    value={stats?.totalUsers?.toString() || '0'}
-                                    subValue={`${stats?.newUsersToday || 0} bugün kayıt oldu`}
-                                    icon={<span className="material-symbols-outlined text-2xl">group</span>}
-                                    borderColor="border-l-primary"
-                                />
-                                <StatCard
-                                    title="Premium Üyeler"
-                                    value={stats?.premiumUsers?.toString() || '0'}
-                                    subValue={`${((stats?.premiumUsers || 0) / Math.max(1, stats?.totalUsers || 1) * 100).toFixed(1)}% dönüşüm`}
-                                    icon={<span className="material-symbols-outlined text-2xl">diamond</span>}
-                                    borderColor="border-l-amber-500"
-                                />
-                                <StatCard
-                                    title="Eşleşmeler"
-                                    value={stats?.totalMatches?.toString() || '0'}
-                                    subValue="Tüm zamanlar"
-                                    icon={<span className="material-symbols-outlined text-2xl">favorite</span>}
-                                    borderColor="border-l-rose-500"
-                                />
-                            </div>
-
-                            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
-                                <div className="lg:col-span-2 bg-surface-dark rounded-2xl p-6 border border-white/5">
-                                    <div className="flex items-center justify-between mb-6">
-                                        <h3 className="text-lg font-bold text-white">Kullanıcı Büyümesi</h3>
-                                        <select
-                                            value={growthDays}
-                                            onChange={(e) => handleGrowthRangeChange(Number(e.target.value) as 7 | 30)}
-                                            className="bg-zinc-900 border border-white/10 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none"
-                                        >
-                                            <option value={7}>Son 7 Gün</option>
-                                            <option value={30}>Son 30 Gün</option>
-                                        </select>
-                                    </div>
-                                    <div className="h-[300px]">
-                                        <GrowthChart data={growthData} />
-                                    </div>
-                                </div>
-
-                                <div className="bg-surface-dark rounded-2xl p-6 border border-white/5">
-                                    <h3 className="text-lg font-bold text-white mb-6">Cinsiyet Dağılımı</h3>
-                                    <div className="h-[300px]">
-                                        <DonutChart data={genderChartData} />
-                                    </div>
+                                <div className="flex items-center gap-2 px-3 py-2 bg-surface-dark rounded-xl border border-white/10">
+                                    <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+                                    <span className="text-xs font-semibold text-zinc-200 tabular-nums">
+                                        {onlineStats.onlineNow} Çevrimiçi
+                                    </span>
                                 </div>
                             </div>
+                        </div>
 
-                            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                                <div className="lg:col-span-2 space-y-6">
-                                    <div className="bg-surface-dark rounded-2xl border border-white/5 overflow-hidden">
-                                        <div className="p-6 border-b border-white/5 flex items-center justify-between">
-                                            <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                                                <span className="material-symbols-outlined text-emerald-400 text-base">pulse_alert</span>
-                                                Son Aktif Olan Kullanıcılar
-                                            </h3>
-                                            <span className="text-xs text-zinc-400">Canlı Hareketlilik</span>
+                        {loading ? (
+                            <div className="space-y-6">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                                    {[0, 1, 2, 3].map((i) => (
+                                        <div
+                                            key={i}
+                                            className="h-32 rounded-2xl bg-surface-dark border border-white/[0.06] animate-pulse"
+                                        />
+                                    ))}
+                                </div>
+                                <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                                    <div className="lg:col-span-2 h-80 rounded-2xl bg-surface-dark border border-white/[0.06] animate-pulse" />
+                                    <div className="h-80 rounded-2xl bg-surface-dark border border-white/[0.06] animate-pulse" />
+                                </div>
+                            </div>
+                        ) : (
+                            <div className="space-y-6">
+                                {/* KPI Row */}
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                                    <StatCard
+                                        title="Anlık Çevrimiçi"
+                                        value={onlineStats.onlineNow.toLocaleString('tr-TR')}
+                                        subValue="Son 5 dakikada aktif"
+                                        icon={<span className="material-symbols-outlined text-xl text-emerald-400">sensors</span>}
+                                        onClick={() => router.push('/admin/users')}
+                                    />
+                                    <StatCard
+                                        title="Toplam Kullanıcı"
+                                        value={(stats?.totalUsers || 0).toLocaleString('tr-TR')}
+                                        subValue={`+${stats?.newUsersToday || 0} bugün kayıt oldu`}
+                                        icon={<span className="material-symbols-outlined text-xl">group</span>}
+                                        onClick={() => router.push('/admin/users')}
+                                    />
+                                    <StatCard
+                                        title="Premium Üyeler"
+                                        value={(stats?.premiumUsers || 0).toLocaleString('tr-TR')}
+                                        subValue={`%${conversionRate} dönüşüm oranı`}
+                                        icon={<span className="material-symbols-outlined text-xl">diamond</span>}
+                                        onClick={() => router.push('/admin/premium')}
+                                    />
+                                    <StatCard
+                                        title="Toplam Eşleşme"
+                                        value={(stats?.totalMatches || 0).toLocaleString('tr-TR')}
+                                        subValue={
+                                            stats?.pendingReports
+                                                ? `${stats.pendingReports} bekleyen şikayet`
+                                                : 'Tüm zamanlar'
+                                        }
+                                        icon={<span className="material-symbols-outlined text-xl">favorite</span>}
+                                        onClick={() =>
+                                            router.push(
+                                                stats?.pendingReports ? '/admin/reports' : '/admin/analytics'
+                                            )
+                                        }
+                                    />
+                                </div>
+
+                                {/* Charts Row */}
+                                <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                                    <div className="lg:col-span-2 bg-surface-dark rounded-2xl p-6 border border-white/[0.08]">
+                                        <div className="flex items-center justify-between gap-4 mb-6">
+                                            <div>
+                                                <h3 className="text-base font-bold text-white">Kullanıcı Büyümesi</h3>
+                                                <p className="text-xs text-zinc-500 mt-0.5">Günlük yeni kayıt eğilimi</p>
+                                            </div>
+                                            <div className="flex items-center p-0.5 rounded-xl bg-zinc-900 border border-white/[0.08]">
+                                                {([7, 30] as const).map((days) => (
+                                                    <button
+                                                        key={days}
+                                                        type="button"
+                                                        onClick={() => handleGrowthRangeChange(days)}
+                                                        className={cn(
+                                                            'px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                                            growthDays === days
+                                                                ? 'bg-white text-zinc-950'
+                                                                : 'text-zinc-400 hover:text-white'
+                                                        )}
+                                                    >
+                                                        {days} Gün
+                                                    </button>
+                                                ))}
+                                            </div>
                                         </div>
-                                        <div className="divide-y divide-white/5">
-                                            {onlineStats.recentlyActive.length > 0 ? (
-                                                onlineStats.recentlyActive.map((user) => (
-                                                    <div key={user.id} className="p-4 flex items-center justify-between hover:bg-white/5 transition-colors">
-                                                        <div className="flex items-center gap-3">
-                                                            <div className="relative">
-                                                                <Avatar src={user.photos?.[0] || ''} name={user.name} />
-                                                                {user.isOnline && (
-                                                                    <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full bg-emerald-500 border-2 border-surface-dark" />
-                                                                )}
+                                        <div className="h-[280px]">
+                                            <GrowthChart data={growthData} />
+                                        </div>
+                                    </div>
+
+                                    <div className="bg-surface-dark rounded-2xl p-6 border border-white/[0.08]">
+                                        <div className="mb-4">
+                                            <h3 className="text-base font-bold text-white">Cinsiyet Dağılımı</h3>
+                                            <p className="text-xs text-zinc-500 mt-0.5">Kayıtlı profillerin oranı</p>
+                                        </div>
+                                        <DonutChart data={genderChartData} centerLabel="Toplam" />
+                                    </div>
+                                </div>
+
+                                {/* Activity & Quick Actions */}
+                                <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                                    <div className="lg:col-span-2 space-y-5">
+                                        <div className="bg-surface-dark rounded-2xl border border-white/[0.08] overflow-hidden">
+                                            <div className="px-5 py-4 border-b border-white/[0.06] flex items-center justify-between">
+                                                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                                                    <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                                                    Son Aktif Kullanıcılar
+                                                </h3>
+                                                <span className="text-[11px] text-zinc-500">Canlı akış</span>
+                                            </div>
+                                            <div className="divide-y divide-white/[0.05]">
+                                                {onlineStats.recentlyActive.length > 0 ? (
+                                                    onlineStats.recentlyActive.map((user) => (
+                                                        <div
+                                                            key={user.id}
+                                                            className="px-5 py-3.5 flex items-center justify-between hover:bg-white/[0.02] transition-colors"
+                                                        >
+                                                            <div className="flex items-center gap-3 min-w-0">
+                                                                <div className="relative shrink-0">
+                                                                    <Avatar src={user.photos?.[0] || ''} name={user.name} />
+                                                                    {user.isOnline && (
+                                                                        <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-400 border-2 border-surface-dark" />
+                                                                    )}
+                                                                </div>
+                                                                <div className="min-w-0">
+                                                                    <p className="font-semibold text-white text-sm truncate">
+                                                                        {user.name}
+                                                                    </p>
+                                                                    <p className="text-zinc-500 text-xs truncate">
+                                                                        {user.email || 'E-posta yok'}
+                                                                    </p>
+                                                                </div>
                                                             </div>
-                                                            <div>
-                                                                <p className="font-bold text-white text-sm">{user.name}</p>
-                                                                <p className="text-slate-400 text-xs">{user.email || 'E-posta yok'}</p>
-                                                            </div>
+                                                            <span className="text-[11px] text-zinc-300 font-medium bg-white/[0.05] px-2.5 py-1 rounded-full border border-white/[0.08] shrink-0">
+                                                                {formatRelativeTime(user.lastActive)}
+                                                            </span>
                                                         </div>
-                                                        <span className="text-xs text-emerald-400 font-medium bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-500/20">
-                                                            {formatRelativeTime(user.lastActive)}
-                                                        </span>
+                                                    ))
+                                                ) : (
+                                                    <div className="p-8 text-center text-xs text-zinc-500">
+                                                        Çevrimiçi hareketlilik yok.
                                                     </div>
-                                                ))
-                                            ) : (
-                                                <div className="p-6 text-center text-slate-500">Çevrimiçi hareketlilik yok.</div>
-                                            )}
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        <div className="bg-surface-dark rounded-2xl border border-white/[0.08] overflow-hidden">
+                                            <div className="px-5 py-4 border-b border-white/[0.06] flex items-center justify-between">
+                                                <h3 className="text-sm font-bold text-white">Son Kayıt Olanlar</h3>
+                                                <Link
+                                                    href="/admin/users"
+                                                    className="text-xs text-zinc-300 hover:text-white font-medium transition-colors"
+                                                >
+                                                    Tümünü Gör →
+                                                </Link>
+                                            </div>
+                                            <div className="divide-y divide-white/[0.05]">
+                                                {recentUsers.length > 0 ? (
+                                                    recentUsers.map((user) => (
+                                                        <div
+                                                            key={user.id}
+                                                            className="px-5 py-3.5 flex items-center justify-between hover:bg-white/[0.02] transition-colors"
+                                                        >
+                                                            <div className="flex items-center gap-3 min-w-0">
+                                                                <Avatar src={user.photoUrls?.[0] || ''} name={user.name} />
+                                                                <div className="min-w-0">
+                                                                    <p className="font-semibold text-white text-sm truncate">
+                                                                        {user.name}
+                                                                    </p>
+                                                                    <p className="text-zinc-500 text-xs truncate">
+                                                                        {user.email || 'E-posta yok'}
+                                                                    </p>
+                                                                </div>
+                                                            </div>
+                                                            <span className="text-xs text-zinc-500 shrink-0">
+                                                                {formatRelativeTime(user.createdAt)}
+                                                            </span>
+                                                        </div>
+                                                    ))
+                                                ) : (
+                                                    <div className="p-8 text-center text-xs text-zinc-500">
+                                                        Henüz yeni kullanıcı yok.
+                                                    </div>
+                                                )}
+                                            </div>
                                         </div>
                                     </div>
 
-                                    <div className="bg-surface-dark rounded-2xl border border-white/5 overflow-hidden">
-                                        <div className="p-6 border-b border-white/5 flex items-center justify-between">
-                                            <h3 className="text-lg font-bold text-white">Son Kayıt Olanlar</h3>
-                                            <Link href="/admin/users" className="text-xs text-primary font-bold hover:underline">
-                                                Tümünü Gör →
+                                    {/* Right Column */}
+                                    <div className="space-y-4">
+                                        <h3 className="text-sm font-bold text-white">Durum & Hızlı İşlemler</h3>
+
+                                        {stats?.pendingReports && stats.pendingReports > 0 ? (
+                                            <AlertCard
+                                                title="Bekleyen Şikayetler"
+                                                description={`${stats.pendingReports} yeni şikayet incelenmeyi bekliyor.`}
+                                                time="Hemen incele"
+                                                type="error"
+                                                icon="report"
+                                                onClick={() => router.push('/admin/reports')}
+                                            />
+                                        ) : (
+                                            <AlertCard
+                                                title="Her şey yolunda"
+                                                description="İncelenmesi gereken acil şikayet bulunmuyor."
+                                                time="Güncel"
+                                                type="success"
+                                                icon="check_circle"
+                                            />
+                                        )}
+
+                                        <div className="space-y-2.5 pt-1">
+                                            <Link
+                                                href="/admin/resources"
+                                                className="group flex items-center gap-3.5 p-4 rounded-2xl bg-surface-dark border border-white/[0.08] hover:border-white/20 hover:bg-surface-elevated/60 transition-all"
+                                            >
+                                                <div className="w-10 h-10 rounded-xl bg-white/[0.05] border border-white/[0.08] flex items-center justify-center text-white shrink-0">
+                                                    <span className="material-symbols-outlined text-xl">storefront</span>
+                                                </div>
+                                                <div className="flex-1 min-w-0">
+                                                    <p className="text-sm font-semibold text-white">Vitrin & Yeni Yıl</p>
+                                                    <p className="text-xs text-zinc-500 truncate">
+                                                        Mağaza linkleri ve yılbaşı teması
+                                                    </p>
+                                                </div>
+                                                <span className="material-symbols-outlined text-zinc-500 group-hover:text-white text-base transition-colors">
+                                                    arrow_forward
+                                                </span>
+                                            </Link>
+
+                                            <Link
+                                                href="/admin/notifications"
+                                                className="group flex items-center gap-3.5 p-4 rounded-2xl bg-surface-dark border border-white/[0.08] hover:border-white/20 hover:bg-surface-elevated/60 transition-all"
+                                            >
+                                                <div className="w-10 h-10 rounded-xl bg-white/[0.05] border border-white/[0.08] flex items-center justify-center text-white shrink-0">
+                                                    <span className="material-symbols-outlined text-xl">notifications</span>
+                                                </div>
+                                                <div className="flex-1 min-w-0">
+                                                    <p className="text-sm font-semibold text-white">Bildirim Gönder</p>
+                                                    <p className="text-xs text-zinc-500 truncate">
+                                                        Tüm üyelere duyuru ilet
+                                                    </p>
+                                                </div>
+                                                <span className="material-symbols-outlined text-zinc-500 group-hover:text-white text-base transition-colors">
+                                                    arrow_forward
+                                                </span>
+                                            </Link>
+
+                                            <Link
+                                                href="/admin/moderation"
+                                                className="group flex items-center gap-3.5 p-4 rounded-2xl bg-surface-dark border border-white/[0.08] hover:border-white/20 hover:bg-surface-elevated/60 transition-all"
+                                            >
+                                                <div className="w-10 h-10 rounded-xl bg-white/[0.05] border border-white/[0.08] flex items-center justify-center text-white shrink-0">
+                                                    <span className="material-symbols-outlined text-xl">verified_user</span>
+                                                </div>
+                                                <div className="flex-1 min-w-0">
+                                                    <p className="text-sm font-semibold text-white">Moderasyon Kuyruğu</p>
+                                                    <p className="text-xs text-zinc-500 truncate">
+                                                        Mavi tik & profil doğrulama
+                                                    </p>
+                                                </div>
+                                                <span className="material-symbols-outlined text-zinc-500 group-hover:text-white text-base transition-colors">
+                                                    arrow_forward
+                                                </span>
                                             </Link>
                                         </div>
-                                        <div className="divide-y divide-white/5">
-                                            {recentUsers.length > 0 ? (
-                                                recentUsers.map((user) => (
-                                                    <div key={user.id} className="p-4 flex items-center justify-between hover:bg-white/5 transition-colors">
-                                                        <div className="flex items-center gap-3">
-                                                            <Avatar src={user.photoUrls?.[0] || ''} name={user.name} />
-                                                            <div>
-                                                                <p className="font-bold text-white text-sm">{user.name}</p>
-                                                                <p className="text-slate-400 text-xs">{user.email || 'E-posta yok'}</p>
-                                                            </div>
-                                                        </div>
-                                                        <span className="text-xs text-slate-500">
-                                                            {formatRelativeTime(user.createdAt)}
-                                                        </span>
-                                                    </div>
-                                                ))
-                                            ) : (
-                                                <div className="p-6 text-center text-slate-500">Henüz yeni kullanıcı yok.</div>
-                                            )}
-                                        </div>
                                     </div>
                                 </div>
-
-                                <div className="space-y-4">
-                                    <h3 className="text-lg font-bold text-white">Sistem Uyarıları</h3>
-                                    {stats?.pendingReports && stats.pendingReports > 0 ? (
-                                        <AlertCard
-                                            title="Bekleyen Şikayetler"
-                                            description={`${stats.pendingReports} yeni şikayet incelenmeyi bekliyor.`}
-                                            time="Şimdi"
-                                            type="error"
-                                        />
-                                    ) : (
-                                        <AlertCard
-                                            title="Her şey yolunda"
-                                            description="İncelenmesi gereken acil bir durum yok."
-                                            time="Şimdi"
-                                            type="info"
-                                        />
-                                    )}
-                                    <Link
-                                        href="/admin/resources"
-                                        className="block p-4 rounded-2xl bg-surface-dark border border-white/10 hover:border-primary/40 transition-colors"
-                                    >
-                                        <div className="flex items-center justify-between mb-1">
-                                            <span className="text-sm font-bold text-white flex items-center gap-2">
-                                                <span className="material-symbols-outlined text-primary text-lg">storefront</span>
-                                                Web Vitrin & Mağaza Linkleri
-                                            </span>
-                                            <span className="material-symbols-outlined text-white/40 text-sm">arrow_forward</span>
-                                        </div>
-                                        <p className="text-xs text-zinc-400">
-                                            Play Store linki, App Store linki ve Yeni Yıl temasını buradan yönetin.
-                                        </p>
-                                    </Link>
-                                </div>
                             </div>
-                        </>
-                    )}
+                        )}
+                    </div>
                 </main>
                 <BottomNav />
             </div>

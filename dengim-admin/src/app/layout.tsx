@@ -1,9 +1,20 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { AuthProvider } from "@/components/layout/AuthProvider";
+import { ToastContainer } from "@/components/ui/Toast";
 
 export const metadata: Metadata = {
-    title: "Dengim - Ses Odaklı Tanışma ve Eşleşme Uygulaması",
-    description: "Klasik tanışma uygulamalarını unutun. Dengim ile ses tonlarıyla kendinizi ifade edin, Agora ses odalarında canlı sohbet edin ve yapay zeka desteğiyle ruh eşinizi bulun.",
+    title: "Dengim — Sade, Güvenli ve Ses Odaklı Tanışma Uygulaması",
+    description:
+        "Göz yormayan sade arayüz, sesli profil tanıtımları, Mavi Tik doğrulama ve anlık profil aramasıyla Dengim'de gerçek bağlar kurun.",
+    openGraph: {
+        title: "Dengim — Gerçek Bağlar, Sade Bir Başlangıç",
+        description:
+            "Sesli profil tanıtımları, Mavi Tik doğrulama ve sade modern tasarımıyla yeni nesil tanışma uygulaması.",
+        type: "website",
+        locale: "tr_TR",
+        siteName: "Dengim",
+    },
     icons: {
         icon: "/favicon.ico",
         shortcut: "/favicon.ico",
@@ -13,10 +24,6 @@ export const metadata: Metadata = {
         google: "U59EEGyEqCWisGgtZmELsFMI3OiYiVx9eDyzy4U-yBk",
     },
 };
-
-import { AuthProvider } from "@/components/layout/AuthProvider";
-
-// ...
 
 export default function RootLayout({
     children,
@@ -38,9 +45,10 @@ export default function RootLayout({
                     rel="stylesheet"
                 />
             </head>
-            <body className="font-display antialiased">
+            <body className="font-display antialiased bg-background-dark text-zinc-100">
                 <AuthProvider>
                     {children}
+                    <ToastContainer />
                 </AuthProvider>
             </body>
         </html>
